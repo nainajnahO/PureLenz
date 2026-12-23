@@ -31,4 +31,7 @@ extension Logger {
 
     /// Haptic engine lifecycle and playback.
     static let haptics = Logger(subsystem: subsystem, category: "haptics")
+
+    /// First-launch tutorial.
+    static let tutorial = Logger(subsystem: subsystem, category: "tutorial")
 }

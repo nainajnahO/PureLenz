@@ -175,6 +175,12 @@ struct CaptureButton: View {
     }
 
     private func handleDragEnd() {
+        switch exposureVM.activeControl {
+        case .iso: TutorialTip.iso.markDone()
+        case .shutter: TutorialTip.shutterSpeed.markDone()
+        case .none: break
+        }
+
         // Delegate to ViewModel
         exposureVM.resetActiveControl()
     }

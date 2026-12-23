@@ -30,6 +30,7 @@ final class CameraScene {
     let cameraVM: CameraViewModel
     let exposureVM: ExposureControlViewModel
     let autoExposure: AutoExposureCoordinator
+    let tutorial: Tutorial
 
     init() {
         // Build dependencies bottom-up so each view model gets fully-formed,
@@ -56,6 +57,7 @@ final class CameraScene {
         self.cameraVM = cameraVM
         self.exposureVM = exposureVM
         self.autoExposure = autoExposure
+        self.tutorial = Tutorial(autoExposure: autoExposure)
 
         // Wire up capture callbacks once. Device orientation is owned by
         // CameraService, derived from its RotationCoordinator.
@@ -67,6 +69,12 @@ final class CameraScene {
         // it ends the tracking the following rides on; a fresh grab ends it
         // too — the grab is the first stage, and following is the second.
         cameraVM.onFocusEvent = { event in
+            switch event {
+            case .tapped: TutorialTip.focus.markDone()
+            case .subjectGrabbed: TutorialTip.track.markDone()
+            case .followMeteringArmed: break
+            }
+
             switch event {
             case .tapped, .subjectGrabbed:
                 autoExposure.stopFollowMetering()
@@ -81,5 +89,6 @@ final class CameraScene {
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
         cameraVM.handleScenePhaseChange(newPhase)
         autoExposure.handleScenePhaseChange(newPhase)
+        tutorial.handleScenePhaseChange(newPhase)
     }
 }

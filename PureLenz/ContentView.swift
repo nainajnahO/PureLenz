@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import SwiftUI
+import TipKit
 
 
 struct ContentView: View {
@@ -49,6 +50,7 @@ struct ContentView: View {
                 },
                 isFollowMetering: scene.cameraVM.isFollowMetering
             )
+            .popoverTip(scene.tutorial.tip(.focus, .track), attachmentAnchor: .point(.center))
 
             // LAYER 2: Button UI (foreground)
             GeometryReader { geometry in
@@ -68,6 +70,7 @@ struct ContentView: View {
                     exposureVM: scene.exposureVM,
                     autoExposure: scene.autoExposure,
                     haptics: scene.haptics,
+                    tutorial: scene.tutorial,
                     sizes: sizes,
                     positions: positions,
                     textPosition: textPos
@@ -96,14 +99,20 @@ struct ContentView: View {
                     cameraService: scene.cameraService,
                     cameraVM: scene.cameraVM,
                     onTap: {
+                        TutorialTip.framing.markDone()
                         scene.haptics.impact(.light)
                         scene.cameraVM.toggleFramingPreview()
                     }
                 )
+                .popoverTip(scene.tutorial.tip(.framing), arrowEdge: .top)
                 .padding(.trailing, 20)
                 .padding(.top, 8)
             }
         }
+
+        // A tip normally swallows the first touch outside it, which would cost a
+        // photo or a focus tap. This lets every touch through to the camera.
+        .tipBackgroundInteraction(.enabled)
 
         // Start/stop the camera and haptics as the app moves between foreground
         // and background. Delegated to the scene's view models (MVVM).
