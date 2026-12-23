@@ -16,6 +16,8 @@
 
 
 import SwiftUI
+import TipKit
+import OSLog
 
 // The app is portrait-locked via the target's supported-interface-orientations
 // setting (Info.plist), so no AppDelegate orientation override is needed.
@@ -38,8 +40,16 @@ struct PureLenzApp: App {
             "showFramingIndicator": true,
             "autoExposureOnLaunch": true,
             "contributeTrainingData": true,
-            "maxTrainingSamples": 500
+            "maxTrainingSamples": 500,
+            "showTutorialAgain": false
         ])
+
+        // Before any view asks TipKit what to show (see Tutorial).
+        do {
+            try Tips.configure()
+        } catch {
+            Logger.tutorial.error("Tutorial unavailable: \(error.localizedDescription)")
+        }
     }
 
     var body: some Scene {

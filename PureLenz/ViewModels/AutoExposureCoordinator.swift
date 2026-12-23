@@ -40,6 +40,10 @@ class AutoExposureCoordinator: NSObject {
     /// AI animation state (HDR glow effect)
     private(set) var isAIAnimating = false
 
+    /// Whether the exposure set at launch has landed and the dials are at rest.
+    /// The tutorial waits for it.
+    private(set) var isStartupExposureSettled = false
+
     // MARK: - Exposure Ramp Animation State
 
     /// Single display-link that smoothly ramps the camera exposure to the
@@ -109,7 +113,10 @@ class AutoExposureCoordinator: NSObject {
         // would meter a point no longer held.
         focusInferenceTask?.cancel()
         stopFollowMetering()
-        guard newPhase == .active else { return }
+        guard newPhase == .active else {
+            isStartupExposureSettled = false
+            return
+        }
         autoExposureManager.resetForNewSession()
 
         startupInferenceTask = Task { [weak self] in
@@ -138,7 +145,10 @@ class AutoExposureCoordinator: NSObject {
     }
 
     /// Manually trigger AI inference (called by long press on preview button)
-    /// Can be called multiple times, unlike startup inference
+    /// Can be called multiple times, unlike startup inference.
+    ///
+    /// Until a model has been trained the gesture falls back to metering the
+    /// scene afresh, as startup does, so it always sets an exposure.
     func triggerManualInference() {
         Logger.ml.debug("Manual inference triggered by user")
 
@@ -155,7 +165,8 @@ class AutoExposureCoordinator: NSObject {
                     self.applyAIPrediction(iso: prediction.iso, shutter: prediction.shutterSeconds)
                 }
             } else {
-                Logger.ml.debug("Manual inference failed - models not ready")
+                holdMeteredExposure()
+                Logger.ml.info("No trained model yet - metering the scene instead")
             }
         }
     }
@@ -295,6 +306,7 @@ class AutoExposureCoordinator: NSObject {
                 self.exposureControlVM.setProgress(control: .iso, progress: isoProgress)
                 self.exposureControlVM.setProgress(control: .shutter, progress: shutterProgress)
             }
+            self.isStartupExposureSettled = true
         }
     }
 
@@ -366,6 +378,7 @@ class AutoExposureCoordinator: NSObject {
         if progress >= 1.0 {
             link.invalidate()
             exposureRampLink = nil
+            isStartupExposureSettled = true
 
             // Fade out the HDR glow once the ramp completes.
             withAnimation(.easeOut(duration: 0.5)) {

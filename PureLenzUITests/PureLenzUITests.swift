@@ -32,6 +32,10 @@ final class PureLenzUITests: XCTestCase {
 
     private var captureButton: XCUIElement { app.buttons["Capture photo"] }
 
+    private var previewButton: XCUIElement {
+        app.descendants(matching: .any)["Preview RAW Image - Long press to trigger AI exposure"].firstMatch
+    }
+
     override func setUp() async throws {
         continueAfterFailure = false
     }
@@ -59,6 +63,53 @@ final class PureLenzUITests: XCTestCase {
         // picks the dial (`UIConstants.buttonSizes`).
         assertDialTurns("ISO", ringRadius: 0.25)
         assertDialTurns("Shutter speed", ringRadius: 0.45)
+    }
+
+    /// Every step in order, each advancing only on its own gesture, and the
+    /// extras held back until the app is opened again.
+    func testTutorialAdvancesOnEachGesture() {
+        app.launchArguments = ["-com.apple.TipKit.ResetDatastore", "1"]
+        app.launch()
+
+        // Closed rather than performed, so the test leaves no photo behind.
+        assertTip("Take a photo")
+        app.buttons["Close"].firstMatch.tap()
+
+        assertTip("Set the ISO")
+        turnDial(ringRadius: 0.25)
+
+        assertTip("Set the shutter speed")
+        turnDial(ringRadius: 0.45)
+
+        assertTip("Focus")
+        viewfinder(x: 0.3, y: 0.3).tap()
+
+        assertTip("Let PureLenz set the exposure")
+        previewButton.press(forDuration: 1)
+        XCTAssertFalse(
+            app.staticTexts["Preview the RAW"].waitForExistence(timeout: 4),
+            "The extras should wait for the next launch"
+        )
+
+        app.launchArguments = []
+        app.terminate()
+        app.launch()
+
+        assertTip("Preview the RAW")
+        previewButton.tap()
+
+        // Needs a subject in view to perform, so it is only checked to appear.
+        assertTip("Follow a subject")
+        app.buttons["Close"].firstMatch.tap()
+
+        assertTip("See the whole photo")
+
+        // The switch on the app's page in the Settings app.
+        app.launchArguments = ["-showTutorialAgain", "1"]
+        app.terminate()
+        app.launch()
+
+        assertTip("Take a photo")
     }
 
     // MARK: - Performance
@@ -99,6 +150,8 @@ final class PureLenzUITests: XCTestCase {
 
     /// Launch, then wait out the startup exposure, which turns both dials.
     private func launchAndSettle() {
+        // The tutorial would sit over the controls these tests touch.
+        app.launchArguments = ["-com.apple.TipKit.HideAllTips", "1"]
         app.launch()
         XCTAssertTrue(captureButton.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 3)
@@ -129,16 +182,34 @@ final class PureLenzUITests: XCTestCase {
         let dial = app.otherElements[name]
         XCTAssertTrue(dial.exists, "No \(name) dial")
 
-        let top = captureButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 - ringRadius))
-        let right = captureButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + ringRadius, dy: 0.5))
-
-        top.press(forDuration: 0, thenDragTo: right)
+        turnDial(ringRadius: ringRadius)
         let clockwise = dial.value as? String
-        right.press(forDuration: 0, thenDragTo: top)
+        turnDial(ringRadius: ringRadius, clockwise: false)
         let counterclockwise = dial.value as? String
 
         XCTAssertNotNil(clockwise)
         XCTAssertNotEqual(clockwise, counterclockwise, "\(name) did not change")
+    }
+
+    private func turnDial(ringRadius: Double, clockwise: Bool = true) {
+        let top = captureButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5 - ringRadius))
+        let right = captureButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5 + ringRadius, dy: 0.5))
+        let (start, end) = clockwise ? (top, right) : (right, top)
+        start.press(forDuration: 0, thenDragTo: end)
+    }
+
+    /// Keep a screenshot in the results even when the test passes, so what it
+    /// accepted can be looked at.
+    private func keep(_ screenshot: XCUIScreenshot, named name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func assertTip(_ title: String) {
+        XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), "No tip titled \(title)")
+        keep(app.screenshot(), named: title)
     }
 
     /// Whether the middle of the screen, clear of every control, shows anything
@@ -148,10 +219,7 @@ final class PureLenzUITests: XCTestCase {
         repeat {
             let screenshot = XCUIScreen.main.screenshot()
             if let screen = screenshot.image.cgImage, brightnessRange(of: screen) > 10 {
-                // Kept in the results, so what counted as live can be looked at.
-                let attachment = XCTAttachment(screenshot: screenshot)
-                attachment.lifetime = .keepAlways
-                add(attachment)
+                keep(screenshot, named: "Live viewfinder")
                 return true
             }
         } while Date.now < deadline

@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import SwiftUI
+import TipKit
 
 struct ButtonUILayer: View {
     // `@Observable` references — SwiftUI tracks the properties we read, so no
@@ -24,6 +25,7 @@ struct ButtonUILayer: View {
     let exposureVM: ExposureControlViewModel
     let autoExposure: AutoExposureCoordinator
     let haptics: HapticManager
+    let tutorial: Tutorial
 
     let sizes: ButtonSizes
     let positions: ButtonPositions
@@ -62,6 +64,7 @@ struct ButtonUILayer: View {
                     shutterRingRadius: sizes.shutterRingRadius,
                     isoZoneRadius: sizes.isoZoneRadius,
                     onCapture: {
+                        TutorialTip.takePhoto.markDone()
                         // The press is acknowledged at once (the haptic in
                         // `CaptureButton`); the shutter itself holds until a
                         // tapped focus scan has landed, capped so a press is
@@ -79,6 +82,7 @@ struct ButtonUILayer: View {
                         }
                     }
                 )
+                .popoverTip(tutorial.tip(.takePhoto, .iso, .shutterSpeed), arrowEdge: .bottom)
                 .position(x: positions.captureX, y: positions.buttonY)
 
                 ExposureOverlay(
@@ -103,28 +107,32 @@ struct ButtonUILayer: View {
             .contentShape(Circle())
             .disabled(isBusy)
             .opacity(isBusy ? 0.5 : 1.0)
-            .onLongPressGesture(minimumDuration: 0.5, pressing: { isPressing in
-                if isPressing {
-                    // Press started — immediate feedback.
-                    haptics.impact(.medium)
-                    // Whichever way this gesture resolves, the next impact is
-                    // ~0.5s away; warm its generator now so it fires promptly.
-                    haptics.prepare(.heavy)
-                    haptics.prepare(.light)
-                } else {
-                    // Released before the long-press threshold — treat as a tap.
-                    guard !isBusy else { return }
-                    if cameraVM.startPreviewCapture() {
-                        haptics.impact(.light)
-                        cameraService.capturePhoto(mode: .preview)
-                    }
+            .onTapGesture {
+                guard !isBusy else { return }
+                if cameraVM.startPreviewCapture() {
+                    TutorialTip.rawPreview.markDone()
+                    haptics.impact(.light)
+                    cameraService.capturePhoto(mode: .preview)
                 }
+            }
+            // The end of a press is not the tap: it is reported for a completed
+            // long press too, which would take a preview on every AI hold.
+            .onLongPressGesture(minimumDuration: 0.5, pressing: { isPressing in
+                guard isPressing else { return }
+                // Press started — immediate feedback.
+                haptics.impact(.medium)
+                // Whichever way this gesture resolves, the next impact is
+                // ~0.5s away; warm its generator now so it fires promptly.
+                haptics.prepare(.heavy)
+                haptics.prepare(.light)
             }) {
                 // Long-press threshold reached — run manual AI inference.
                 guard !isBusy else { return }
                 haptics.impact(.heavy)
+                TutorialTip.autoExposure.markDone()
                 autoExposure.triggerManualInference()
             }
             .accessibilityLabel("Preview RAW Image - Long press to trigger AI exposure")
+            .popoverTip(tutorial.tip(.autoExposure, .rawPreview), arrowEdge: .bottom)
     }
 }

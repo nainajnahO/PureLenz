@@ -90,6 +90,24 @@
 				<integer>2000</integer>
 			</array>
 		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>Tutorial</string>
+			<key>FooterText</key>
+			<string>Starts the tutorial over the next time you open PureLenz, then switches itself off.</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+			<key>Title</key>
+			<string>Show Tutorial Again</string>
+			<key>Key</key>
+			<string>showTutorialAgain</string>
+			<key>DefaultValue</key>
+			<false/>
+		</dict>
 	</array>
 </dict>
 </plist>
