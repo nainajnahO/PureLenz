@@ -29,6 +29,13 @@
 			remoteGlobalIDString = 3CE4743D2EFE25840097E20A;
 			remoteInfo = PureCam;
 		};
+		3CF1A0082FEC0A1000D1E5F0 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 3CE474362EFE25840097E20A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3CE4743D2EFE25840097E20A;
+			remoteInfo = PureLenz;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -53,6 +60,7 @@
 		3CC927382FD6B39F00FC0AE2 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		3CD702E32FDA1D76001D90C4 /* PureLenzTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PureLenzTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		3CE4743E2EFE25840097E20A /* PureLenz.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PureLenz.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3CF1A0022FEC0A1000D1E5F0 /* PureLenzUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = PureLenzUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -94,6 +102,11 @@
 			path = PureLenz;
 			sourceTree = "<group>";
 		};
+		3CF1A0012FEC0A1000D1E5F0 /* PureLenzUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = PureLenzUITests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -120,6 +133,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3CF1A0052FEC0A1000D1E5F0 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -139,6 +159,7 @@
 				3C484C1D2F04863C0040EB3F /* TestPlan.xctestplan */,
 				3CC9273A2FD6B39F00FC0AE2 /* PureLenzControls */,
 				3CD702E42FDA1D76001D90C4 /* PureLenzTests */,
+				3CF1A0012FEC0A1000D1E5F0 /* PureLenzUITests */,
 				3CC927352FD6B39F00FC0AE2 /* Frameworks */,
 				3CE4743F2EFE25840097E20A /* Products */,
 				3CE474402EFE25840097E20A /* PureLenz */,
@@ -151,6 +172,7 @@
 				3CE4743E2EFE25840097E20A /* PureLenz.app */,
 				3CC927342FD6B39F00FC0AE2 /* PureLenzControlsExtension.appex */,
 				3CD702E32FDA1D76001D90C4 /* PureLenzTests.xctest */,
+				3CF1A0022FEC0A1000D1E5F0 /* PureLenzUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -227,6 +249,29 @@
 			productReference = 3CE4743E2EFE25840097E20A /* PureLenz.app */;
 			productType = "com.apple.product-type.application";
 		};
+		3CF1A0032FEC0A1000D1E5F0 /* PureLenzUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3CF1A00B2FEC0A1000D1E5F0 /* Build configuration list for PBXNativeTarget "PureLenzUITests" */;
+			buildPhases = (
+				3CF1A0042FEC0A1000D1E5F0 /* Sources */,
+				3CF1A0052FEC0A1000D1E5F0 /* Frameworks */,
+				3CF1A0062FEC0A1000D1E5F0 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3CF1A0072FEC0A1000D1E5F0 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				3CF1A0012FEC0A1000D1E5F0 /* PureLenzUITests */,
+			);
+			name = PureLenzUITests;
+			packageProductDependencies = (
+			);
+			productName = PureLenzUITests;
+			productReference = 3CF1A0022FEC0A1000D1E5F0 /* PureLenzUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -242,6 +287,10 @@
 					};
 					3CD702E22FDA1D76001D90C4 = {
 						CreatedOnToolsVersion = 26.5;
+						TestTargetID = 3CE4743D2EFE25840097E20A;
+					};
+					3CF1A0032FEC0A1000D1E5F0 = {
+						CreatedOnToolsVersion = 27.3;
 						TestTargetID = 3CE4743D2EFE25840097E20A;
 					};
 					3CE4743D2EFE25840097E20A = {
@@ -267,6 +316,7 @@
 				3CE4743D2EFE25840097E20A /* PureLenz */,
 				3CC927332FD6B39F00FC0AE2 /* PureLenzControlsExtension */,
 				3CD702E22FDA1D76001D90C4 /* PureLenzTests */,
+				3CF1A0032FEC0A1000D1E5F0 /* PureLenzUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -295,6 +345,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3CF1A0062FEC0A1000D1E5F0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -319,6 +376,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		3CF1A0042FEC0A1000D1E5F0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -331,6 +395,11 @@
 			isa = PBXTargetDependency;
 			target = 3CE4743D2EFE25840097E20A /* PureLenz */;
 			targetProxy = 3CD702E72FDA1D76001D90C4 /* PBXContainerItemProxy */;
+		};
+		3CF1A0072FEC0A1000D1E5F0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3CE4743D2EFE25840097E20A /* PureLenz */;
+			targetProxy = 3CF1A0082FEC0A1000D1E5F0 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -648,6 +717,48 @@
 			};
 			name = Release;
 		};
+		3CF1A0092FEC0A1000D1E5F0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BU842SAMK8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = nainajnahO.PureLenzUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1";
+				TEST_TARGET_NAME = PureLenz;
+			};
+			name = Debug;
+		};
+		3CF1A00A2FEC0A1000D1E5F0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = BU842SAMK8;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.5;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = nainajnahO.PureLenzUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1";
+				TEST_TARGET_NAME = PureLenz;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -683,6 +794,15 @@
 			buildConfigurations = (
 				3CE4744A2EFE25850097E20A /* Debug */,
 				3CE4744B2EFE25850097E20A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		3CF1A00B2FEC0A1000D1E5F0 /* Build configuration list for PBXNativeTarget "PureLenzUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3CF1A0092FEC0A1000D1E5F0 /* Debug */,
+				3CF1A00A2FEC0A1000D1E5F0 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
