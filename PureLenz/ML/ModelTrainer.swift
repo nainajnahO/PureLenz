@@ -37,8 +37,7 @@ class ModelTrainer {
     // Scoping this to the instance would make correctness depend on there being
     // exactly one trainer alive, which nothing enforces — `CameraScene` is built
     // from a `@State` default value, and that expression is re-evaluated on
-    // every enclosing view initialization.
-    private static let lock = NSLock()
+    // every enclosing view initialization. Read and written on main only.
     private static var isTraining = false
 
     init(dataManager: TrainingDataManager) {
@@ -51,14 +50,11 @@ class ModelTrainer {
     /// The work is wrapped in a background-time assertion so a foreground-initiated
     /// run still finishes (~10s) if the user backgrounds the app mid-train.
     func train() {
-        Self.lock.lock()
-        if Self.isTraining {
-            Self.lock.unlock()
+        guard !Self.isTraining else {
             Logger.ml.info("Training already in progress — ignoring duplicate request")
             return
         }
         Self.isTraining = true
-        Self.lock.unlock()
 
         // Background-time assertion so the run survives a mid-train backgrounding.
         var bgTask: UIBackgroundTaskIdentifier = .invalid
@@ -70,11 +66,8 @@ class ModelTrainer {
         DispatchQueue.global(qos: .utility).async { [self] in
             let result = Result { try performTraining() }
 
-            Self.lock.lock()
-            Self.isTraining = false
-            Self.lock.unlock()
-
             DispatchQueue.main.async {
+                Self.isTraining = false
                 switch result {
                 case .success(let trainedThroughSampleID):
                     // Marked here rather than on the training queue so every

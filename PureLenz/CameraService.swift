@@ -24,7 +24,7 @@ import ImageIO
 
 @Observable
 class CameraService: NSObject {
-    var session = AVCaptureSession()
+    let session = AVCaptureSession()
 
     private let sessionQueue = DispatchQueue(label: "com.purelenz.sessionQueue")
     private let output = AVCapturePhotoOutput()
@@ -40,16 +40,13 @@ class CameraService: NSObject {
     // Invalidated on deinit (also auto-invalidates when this token deallocates).
     private var rotationObservation: NSKeyValueObservation?
 
-    // Watches for the ISP reporting that the scene changed meaningfully, so a
-    // tapped focus can hand back to continuous AF. Registered once for the
-    // session's lifetime (see `configureSession`), not per tap.
-    private var subjectAreaObserver: NSObjectProtocol?
-
-    // The session's own lifecycle notifications: interruption begin/end and
-    // runtime errors. Registered once in `configureSession` for the session's
-    // lifetime; without them a session that was interrupted at launch (another
-    // process still holding the camera), by a phone call, or by a media-server
-    // reset stays dead until the next background/foreground round trip.
+    // The session's notifications: the ISP reporting that the scene changed
+    // meaningfully (so a tapped focus can hand back to continuous AF), plus
+    // interruption begin/end and runtime errors. Registered once in
+    // `configureSession` for the session's lifetime; without the last three a
+    // session that was interrupted at launch (another process still holding the
+    // camera), by a phone call, or by a media-server reset stays dead until the
+    // next background/foreground round trip.
     private var sessionObservers: [NSObjectProtocol] = []
 
     /// Callers waiting for the current focus scan to settle. Only ever touched on
@@ -245,14 +242,18 @@ class CameraService: NSObject {
         isoDetents.min(by: { abs($0 - value) < abs($1 - value) }) ?? value
     }
 
+    /// The camera in use, or nil until the session is configured. Computed
+    /// rather than stored because it is read from several queues.
+    private var activeDevice: AVCaptureDevice? {
+        (session.inputs.first as? AVCaptureDeviceInput)?.device
+    }
+
     // Manual Exposure Controls
     func setCustomExposure(iso: Float, shutterSeconds: Double) {
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
             
-            // Find the active video device input
-            guard let input = self.session.inputs.first as? AVCaptureDeviceInput else { return }
-            let device = input.device
+            guard let device = self.activeDevice else { return }
             
             do {
                 try device.lockForConfiguration()
@@ -285,11 +286,10 @@ class CameraService: NSObject {
 
     /// Meter the scene once, then take that exposure over and hold it.
     ///
-    /// This is the app's starting exposure, and it replaces the old
-    /// `resetAutoExposure()`. `.autoExpose` is AVFoundation's one-shot: the
-    /// device meters the scene a single time and moves itself to `.locked`. We
-    /// wait for that, read what it chose, and immediately re-apply it through
-    /// `setCustomExposure`. iOS auto-exposure is a *seed*, never a resting
+    /// This is the app's starting exposure. `.autoExpose` is AVFoundation's
+    /// one-shot: the device meters the scene a single time and moves itself to
+    /// `.locked`. We wait for that, read what it chose, and immediately
+    /// re-apply it through `setCustomExposure`. iOS auto-exposure is a *seed*, never a resting
     /// state — every exposure the camera holds is then one this app set, so
     /// `currentISO` / `currentShutterSpeed` are correct by construction and
     /// cannot drift behind the app's back.
@@ -315,11 +315,10 @@ class CameraService: NSObject {
     ///   was adopted. The rings do not track the camera on their own, so
     ///   without this they would sit at their default while the camera holds
     ///   something else — and the first nudge would jump to that default.
-    func holdCurrentExposure(then onApplied: ((Float, Double) -> Void)? = nil) {
+    func holdCurrentExposure(then onApplied: @escaping (Float, Double) -> Void) {
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
-            guard let input = self.session.inputs.first as? AVCaptureDeviceInput else { return }
-            let device = input.device
+            guard let device = self.activeDevice else { return }
 
             // A fast background/foreground cycle can land here twice; the
             // newer pass replaces the older one.
@@ -406,9 +405,7 @@ class CameraService: NSObject {
         DispatchQueue.main.async {
             let adoptedISO = self.roundToNearestISO(meteredISO)
             self.setCustomExposure(iso: adoptedISO, shutterSeconds: meteredShutter)
-            let settled = settle?.formatted(
-                .units(allowed: [.milliseconds], width: .abbreviated, fractionalPart: .show(length: 1))
-            ) ?? "n/a"
+            let settled = settle?.milliseconds ?? "n/a"
             Logger.camera.info(
                 "Seeded exposure: ISO \(Int(adoptedISO)), shutter 1/\(Int(1 / meteredShutter)) (metered in \(settled))"
             )
@@ -442,8 +439,7 @@ class CameraService: NSObject {
     func focus(at devicePoint: CGPoint) {
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
-            guard let input = self.session.inputs.first as? AVCaptureDeviceInput else { return }
-            let device = input.device
+            guard let device = self.activeDevice else { return }
 
             guard device.isFocusPointOfInterestSupported,
                   device.isFocusModeSupported(.autoFocus) else { return }
@@ -512,11 +508,8 @@ class CameraService: NSObject {
                     return continuation.resume(returning: false)
                 }
 
-                guard let input = self.session.inputs.first as? AVCaptureDeviceInput else {
-                    return continuation.resume(returning: false)
-                }
-                let device = input.device
-                guard device.isFocusPointOfInterestSupported,
+                guard let device = self.activeDevice,
+                      device.isFocusPointOfInterestSupported,
                       device.isFocusModeSupported(.continuousAutoFocus) else {
                     return continuation.resume(returning: false)
                 }
@@ -573,8 +566,7 @@ class CameraService: NSObject {
         smoothedSubjectBounds = bounds
         let centre = CGPoint(x: bounds.midX, y: bounds.midY)
 
-        if let input = session.inputs.first as? AVCaptureDeviceInput {
-            let device = input.device
+        if let device = activeDevice {
             let current = device.focusPointOfInterest
             if hypot(centre.x - current.x, centre.y - current.y) > Self.focusRepointThreshold {
                 do {
@@ -680,8 +672,7 @@ class CameraService: NSObject {
             sessionQueue.async { continuation.resume() }
         }
 
-        guard let input = session.inputs.first as? AVCaptureDeviceInput else { return }
-        let device = input.device
+        guard let device = activeDevice else { return }
         let id = UUID()
         var observation: NSKeyValueObservation?
         let start = ContinuousClock.now
@@ -715,9 +706,7 @@ class CameraService: NSObject {
         // The ripple's waiter (no timeout) sees the scan through, so its time
         // is the real scan length — the number the shutter's cap is sized
         // against. The shutter's own time shows what a press actually paid.
-        let elapsed = start.duration(to: .now).formatted(
-            .units(allowed: [.milliseconds], width: .abbreviated, fractionalPart: .show(length: 1))
-        )
+        let elapsed = start.duration(to: .now).milliseconds
         if timeout == nil {
             Logger.camera.info("Focus settled in \(elapsed)")
         } else {
@@ -733,12 +722,6 @@ class CameraService: NSObject {
                   let index = self.pendingFocusSettles.firstIndex(where: { $0.id == id }) else { return }
             self.pendingFocusSettles.remove(at: index).continuation.resume()
         }
-    }
-
-    private func removeSubjectAreaObserver() {
-        guard let observer = subjectAreaObserver else { return }
-        NotificationCenter.default.removeObserver(observer)
-        subjectAreaObserver = nil
     }
 
     /// Hand focus back to the device: continuous AF, point recentred, monitoring off.
@@ -761,8 +744,7 @@ class CameraService: NSObject {
     func releaseFocus() {
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
-            guard let input = self.session.inputs.first as? AVCaptureDeviceInput else { return }
-            let device = input.device
+            guard let device = self.activeDevice else { return }
 
             guard device.isFocusModeSupported(.continuousAutoFocus) else { return }
 
@@ -911,40 +893,33 @@ class CameraService: NSObject {
                 DispatchQueue.main.async { self?.setDeviceOrientation(forCaptureAngle: angle) }
             }
 
-            // Listen for subject-area changes for the whole session rather than
-            // arming a fresh observer per tap.
-            //
-            // `isSubjectAreaChangeMonitoringEnabled` is the real on/off switch —
-            // nothing is posted while it is false — so a per-tap registration
-            // would receive no fewer notifications, and would open a window
-            // between enabling monitoring and starting to listen. That window is
-            // not theoretical: the focus scan a tap kicks off is itself a large
-            // change to the image, so the notification tends to arrive right
-            // then, and a missed one leaves the lens locked until the next tap.
-            subjectAreaObserver = NotificationCenter.default.addObserver(
-                forName: AVCaptureDevice.subjectAreaDidChangeNotification,
-                object: camera,
-                queue: .main
-            ) { [weak self] _ in
-                guard let self else { return }
-                // Monitoring is switched off the moment a subject is grabbed,
-                // but a notification already in flight from the tap that
-                // preceded the hold can still land here; it must not undo the
-                // grab. The check runs on `sessionQueue`, where tracking state
-                // lives, and `releaseFocus` would hop there anyway.
-                self.sessionQueue.async {
-                    guard self.trackedObjectID == nil else { return }
-                    self.releaseFocus()
-                }
-            }
-
-            // `startSession` deliberately refuses to start an interrupted session,
-            // which is correct for the moment it runs — so something has to start
-            // it once the interruption lifts. Relaunching a dev build over a
-            // running instance is the common case: the new process configures
-            // its session while the old one still owns the camera. `startSession`
-            // is idempotent, so if the session resumed on its own this is a no-op.
             sessionObservers = [
+                // Listen for subject-area changes for the whole session rather than
+                // arming a fresh observer per tap.
+                //
+                // `isSubjectAreaChangeMonitoringEnabled` is the real on/off switch —
+                // nothing is posted while it is false — so a per-tap registration
+                // would receive no fewer notifications, and would open a window
+                // between enabling monitoring and starting to listen. That window is
+                // not theoretical: the focus scan a tap kicks off is itself a large
+                // change to the image, so the notification tends to arrive right
+                // then, and a missed one leaves the lens locked until the next tap.
+                NotificationCenter.default.addObserver(
+                    forName: AVCaptureDevice.subjectAreaDidChangeNotification,
+                    object: camera,
+                    queue: .main
+                ) { [weak self] _ in
+                    guard let self else { return }
+                    // Monitoring is switched off the moment a subject is grabbed,
+                    // but a notification already in flight from the tap that
+                    // preceded the hold can still land here; it must not undo the
+                    // grab. The check runs on `sessionQueue`, where tracking state
+                    // lives, and `releaseFocus` would hop there anyway.
+                    self.sessionQueue.async {
+                        guard self.trackedObjectID == nil else { return }
+                        self.releaseFocus()
+                    }
+                },
                 NotificationCenter.default.addObserver(
                     forName: AVCaptureSession.wasInterruptedNotification,
                     object: session,
@@ -957,6 +932,12 @@ class CameraService: NSObject {
                     // instead of being redacted to `<private>`.
                     Logger.camera.notice("Session interrupted: \(description, privacy: .public)")
                 },
+                // `startSession` deliberately refuses to start an interrupted session,
+                // which is correct for the moment it runs — so something has to start
+                // it once the interruption lifts. Relaunching a dev build over a
+                // running instance is the common case: the new process configures
+                // its session while the old one still owns the camera. `startSession`
+                // is idempotent, so if the session resumed on its own this is a no-op.
                 NotificationCenter.default.addObserver(
                     forName: AVCaptureSession.interruptionEndedNotification,
                     object: session,
@@ -1201,7 +1182,9 @@ class CameraService: NSObject {
         }
     }
 
-    private func savePhotoAsRAW(rawData: Data, location: CLLocation?) async {
+    /// `@concurrent` because the write is a whole DNG: on the main actor it
+    /// would block the UI right after the shutter.
+    @concurrent private func savePhotoAsRAW(rawData: Data, location: CLLocation?) async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { return }
 
@@ -1229,7 +1212,6 @@ class CameraService: NSObject {
         rotationObservation?.invalidate()
         exposureSeedObservation?.invalidate()
         exposureSeedTimeout?.cancel()
-        removeSubjectAreaObserver()
         sessionObservers.forEach(NotificationCenter.default.removeObserver)
     }
 }
@@ -1250,20 +1232,17 @@ extension CameraService: AVCapturePhotoCaptureDelegate {
             return
         }
 
+        guard let data = photo.fileDataRepresentation() else {
+            reportPreviewFailure(mode: mode)
+            return
+        }
+
         switch mode {
         case .save:
-            // Save pure RAW
             Logger.camera.debug("Saving pure RAW")
-            guard let rawData = photo.fileDataRepresentation() else { return }
-            Task { await savePhotoAsRAW(rawData: rawData, location: location) }
+            Task { await savePhotoAsRAW(rawData: data, location: location) }
 
         case .preview:
-            // Preview RAW (no save)
-            guard let data = photo.fileDataRepresentation() else {
-                reportPreviewFailure(mode: mode)
-                return
-            }
-
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let self = self else { return }
 
@@ -1323,8 +1302,7 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
             frameShutter = (exif[kCGImagePropertyExifExposureTime] as? NSNumber)?
                 .doubleValue ?? 0
         }
-        let device = (session.inputs.first as? AVCaptureDeviceInput)?.device
-        if frameISO <= 0 || frameShutter <= 0, let device {
+        if frameISO <= 0 || frameShutter <= 0, let device = activeDevice {
             frameISO = device.iso
             frameShutter = device.exposureDuration.seconds
         }

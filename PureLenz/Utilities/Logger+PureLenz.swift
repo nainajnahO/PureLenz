@@ -20,7 +20,7 @@ import OSLog
 /// Using the unified logging system instead of print() so messages are
 /// structured, can be filtered by category in Console.app, and are stripped
 /// from release builds at the appropriate log level.
-extension Logger {
+nonisolated extension Logger {
     private static let subsystem = "com.purelenz"
 
     /// Camera session, capture, and exposure plumbing.
@@ -34,4 +34,11 @@ extension Logger {
 
     /// First-launch tutorial.
     static let tutorial = Logger(subsystem: subsystem, category: "tutorial")
+}
+
+extension Duration {
+    /// "12.3 ms", for timings in log lines.
+    var milliseconds: String {
+        formatted(.units(allowed: [.milliseconds], width: .abbreviated, fractionalPart: .show(length: 1)))
+    }
 }

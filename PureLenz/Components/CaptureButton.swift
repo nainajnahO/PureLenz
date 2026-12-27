@@ -22,11 +22,7 @@ struct CaptureButton: View {
     let autoExposure: AutoExposureCoordinator
     let haptics: HapticManager
 
-    let buttonSize: CGFloat
-    let dotSize: CGFloat
-    let isoRingRadius: CGFloat
-    let shutterRingRadius: CGFloat
-    let isoZoneRadius: CGFloat
+    let sizes: ButtonSizes
 
     var onCapture: () -> Void
 
@@ -50,9 +46,24 @@ struct CaptureButton: View {
         return "1 over \(denominator) second"
     }
 
-    var body: some View {
+    /// One control's dot on its ring, with the HDR glow it wears while the AI
+    /// moves it.
+    private func dot(_ color: Color, ringRadius: CGFloat, angle: Angle) -> some View {
         let isAIAnimating = autoExposure.isAIAnimating
 
+        return Circle()
+            .fill(color)
+            .frame(width: sizes.dotSize, height: sizes.dotSize)
+            .shadow(color: color.opacity(isAIAnimating ? 0.9 : 0), radius: isAIAnimating ? 15 : 0)
+            .shadow(color: color.opacity(isAIAnimating ? 0.7 : 0), radius: isAIAnimating ? 30 : 0)
+            .offset(y: -ringRadius)
+            .rotationEffect(angle)
+            .opacity(isAIAnimating ? 1.0 : 0.8)
+            .brightness(isAIAnimating ? 0.4 : 0)
+            .allowsHitTesting(false)
+    }
+
+    var body: some View {
         // Control dots only. The Liquid Glass surface is a separate layer below
         // (see ButtonUILayer) so these dots render on top of the glass — the
         // orbiting dots sit at a larger radius than the glass disc, so they
@@ -71,17 +82,8 @@ struct CaptureButton: View {
                     onCapture()
                 }
 
-            // Outer dot (shutter control) with HDR glow
-            Circle()
-                .fill(.yellow)
-                .frame(width: dotSize, height: dotSize)
-                .shadow(color: .yellow.opacity(isAIAnimating ? 0.9 : 0), radius: isAIAnimating ? 15 : 0)
-                .shadow(color: .yellow.opacity(isAIAnimating ? 0.7 : 0), radius: isAIAnimating ? 30 : 0)
-                .offset(y: -shutterRingRadius)
-                .rotationEffect(exposureVM.shutterRotationAngle)
-                .opacity(isAIAnimating ? 1.0 : 0.8)
-                .brightness(isAIAnimating ? 0.4 : 0)
-                .allowsHitTesting(false)
+            // Outer dot (shutter control)
+            dot(.yellow, ringRadius: sizes.shutterRingRadius, angle: exposureVM.shutterRotationAngle)
                 .accessibilityElement()
                 .accessibilityLabel("Shutter speed")
                 .accessibilityValue(shutterValueText)
@@ -95,17 +97,8 @@ struct CaptureButton: View {
                     }
                 }
 
-            // Inner dot (ISO control) with HDR glow
-            Circle()
-                .fill(.white)
-                .frame(width: dotSize, height: dotSize)
-                .shadow(color: .white.opacity(isAIAnimating ? 0.9 : 0), radius: isAIAnimating ? 15 : 0)
-                .shadow(color: .white.opacity(isAIAnimating ? 0.7 : 0), radius: isAIAnimating ? 30 : 0)
-                .offset(y: -isoRingRadius)
-                .rotationEffect(exposureVM.isoRotationAngle)
-                .opacity(isAIAnimating ? 1.0 : 0.8)
-                .brightness(isAIAnimating ? 0.4 : 0)
-                .allowsHitTesting(false)
+            // Inner dot (ISO control)
+            dot(.white, ringRadius: sizes.isoRingRadius, angle: exposureVM.isoRotationAngle)
                 .accessibilityElement()
                 .accessibilityLabel("ISO")
                 .accessibilityValue(isoValueText)
@@ -117,7 +110,7 @@ struct CaptureButton: View {
                     }
                 }
         }
-        .frame(width: buttonSize, height: buttonSize)
+        .frame(width: sizes.captureButtonSize, height: sizes.captureButtonSize)
         .contentShape(Circle())
         .onTapGesture {
             haptics.impact(.medium)
@@ -138,29 +131,14 @@ struct CaptureButton: View {
     }
 
     private func handleDragChange(_ value: DragGesture.Value) {
-        let buttonCenter = buttonSize / 2
-
-        // Calculate distance from center
-        let center = CGPoint(x: buttonCenter, y: buttonCenter)
-        let dx = value.location.x - center.x
-        let dy = value.location.y - center.y
-        let distance = hypot(dx, dy)
-
-        // Detect zone
-        let control: ExposureControl = distance < isoZoneRadius ? .iso : .shutter
+        // Thumb position relative to the button's center
+        let dx = value.location.x - sizes.captureButtonSize / 2
+        let dy = value.location.y - sizes.captureButtonSize / 2
 
         // Thumb bearing: 0° = 12 o'clock, increasing clockwise. Only its change
         // between frames matters now — the knob turns by how far the thumb
         // travels, so where it first landed carries no meaning.
-        let angleDegrees = atan2(dy, dx) * 180 / .pi
-        let bearing = (angleDegrees + 90 + 360).truncatingRemainder(dividingBy: 360)
-
-        guard exposureVM.activeControl != nil else {
-            // First frame: latch the ring under the thumb and take a reference
-            // bearing, without moving anything.
-            exposureVM.beginDrag(control: control, bearing: bearing)
-            return
-        }
+        let bearing = (atan2(dy, dx) * 180 / .pi + 90 + 360).truncatingRemainder(dividingBy: 360)
 
         switch exposureVM.activeControl {
         case .iso:
@@ -170,7 +148,10 @@ struct CaptureButton: View {
             exposureVM.updateShutter(bearing: bearing)
 
         case .none:
-            break
+            // First frame: latch the ring under the thumb and take a reference
+            // bearing, without moving anything.
+            let control: ExposureControl = hypot(dx, dy) < sizes.isoZoneRadius ? .iso : .shutter
+            exposureVM.beginDrag(control: control, bearing: bearing)
         }
     }
 

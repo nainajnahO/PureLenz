@@ -309,17 +309,15 @@ class ExposureControlViewModel {
         cameraService.setCustomExposure(iso: currentISO, shutterSeconds: target)
     }
 
-    /// Place a knob at an absolute position, for the AI to drive it.
-    /// - Parameters:
-    ///   - control: Which control (ISO or shutter)
-    ///   - progress: Position along the arc, 0...1
-    func setProgress(control: ExposureControl, progress: Double) {
-        switch control {
-        case .iso:
-            isoProgress = progress
-        case .shutter:
-            shutterProgress = progress
-        }
+    /// Turn both knobs to an exposure the app set itself — an AI prediction or
+    /// the metered starting exposure.
+    func setKnobs(iso: Float, shutterSeconds: Double) {
+        isoProgress = ExposureCalculator.progressFromISO(
+            iso, min: cameraService.minISO, max: cameraService.maxISO
+        )
+        shutterProgress = ExposureCalculator.progressFromShutter(
+            shutterSeconds, min: cameraService.minShutterSpeed, max: cameraService.maxShutterSpeed
+        )
     }
 
     /// Reset active control after drag ends

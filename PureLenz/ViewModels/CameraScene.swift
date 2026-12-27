@@ -35,7 +35,7 @@ final class CameraScene {
     init() {
         // Build dependencies bottom-up so each view model gets fully-formed,
         // non-optional collaborators. Order matters: the coordinator depends on
-        // the exposure view model, so it is created last.
+        // the exposure view model, and the tutorial on the coordinator.
         let cameraService = CameraService()
         let haptics = HapticManager()
         let autoExposureManager = AutoExposureManager(dataManager: TrainingDataManager())
@@ -70,13 +70,8 @@ final class CameraScene {
         // too — the grab is the first stage, and following is the second.
         cameraVM.onFocusEvent = { event in
             switch event {
-            case .tapped: TutorialTip.focus.markDone()
-            case .subjectGrabbed: TutorialTip.track.markDone()
-            case .followMeteringArmed: break
-            }
-
-            switch event {
             case .tapped, .subjectGrabbed:
+                (event == .tapped ? TutorialTip.focus : TutorialTip.track).markDone()
                 autoExposure.stopFollowMetering()
                 autoExposure.meterAtFocusedPoint()
             case .followMeteringArmed:

@@ -17,32 +17,13 @@
 import SwiftUI
 
 struct ExposureOverlay: View {
-    let activeControl: ExposureControl?
-    let currentISO: Float
-    let currentShutterSpeed: Double
-    let deviceOrientation: UIDeviceOrientation
-
-    /// The formatted current value for the active control, shared by the
-    /// portrait and landscape layouts so the number can't drift between them.
-    /// Deliberately String(format:) rather than a locale-aware FormatStyle:
-    /// the HUD is a fixed-format monospaced readout.
-    private var valueText: String {
-        guard let active = activeControl else { return "" }
-        switch active {
-        case .iso:
-            return String(format: "%.0f", currentISO)
-        case .shutter:
-            return String(format: "1/%.0f", 1.0 / currentShutterSpeed)
-        }
-    }
-
-    private var exposureTextColor: Color {
-        guard let active = activeControl else { return .white }
-        return active == .iso ? .white : .yellow
-    }
+    // The models rather than their values: the exposure is then only read, and
+    // this only re-rendered by it, while a dial is actually being turned.
+    let exposureVM: ExposureControlViewModel
+    let cameraService: CameraService
 
     private var textRotation: Angle {
-        switch deviceOrientation {
+        switch cameraService.deviceOrientation {
         case .landscapeLeft:
             return .degrees(90)
         case .landscapeRight:
@@ -55,21 +36,28 @@ struct ExposureOverlay: View {
     }
 
     var body: some View {
-        if let active = activeControl {
+        if let active = exposureVM.activeControl {
+            let isISO = active == .iso
+            // Deliberately String(format:) rather than a locale-aware FormatStyle:
+            // the HUD is a fixed-format monospaced readout.
+            let value = isISO
+                ? String(format: "%.0f", cameraService.currentISO)
+                : String(format: "1/%.0f", 1.0 / cameraService.currentShutterSpeed)
+
             Group {
-                if deviceOrientation.isLandscape {
+                if cameraService.deviceOrientation.isLandscape {
                     // Landscape: stack vertically (short prefix on top)
                     VStack(spacing: 2) {
-                        Text(active == .iso ? "ISO:" : "Shutter:")
-                        Text(valueText)
+                        Text(isISO ? "ISO:" : "Shutter:")
+                        Text(value)
                     }
                 } else {
                     // Portrait: horizontal text
-                    Text(active == .iso ? "ISO: \(valueText)" : "Shutter Speed: \(valueText)")
+                    Text(isISO ? "ISO: \(value)" : "Shutter Speed: \(value)")
                 }
             }
             .font(.system(size: 18, weight: .medium, design: .monospaced))
-            .foregroundStyle(exposureTextColor)
+            .foregroundStyle(isISO ? .white : .yellow)
             .rotationEffect(textRotation)
             .allowsHitTesting(false)
         }

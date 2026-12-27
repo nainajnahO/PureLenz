@@ -90,13 +90,7 @@ enum ExposureCalculator {
     /// naively reads as a 358° leap backwards. Taking the shortest arc turns that
     /// into the +2° it physically was. Result is always within ±180°.
     static func shortestArcDelta(from: Double, to: Double) -> Double {
-        var delta = to - from
-        if delta > 180 {
-            delta -= 360
-        } else if delta < -180 {
-            delta += 360
-        }
-        return delta
+        (to - from).remainder(dividingBy: 360)
     }
 
     /// Advance accumulated progress by a thumb movement, stopping at the ends.
@@ -149,29 +143,5 @@ enum ExposureCalculator {
 
     private static func clampProgress(_ progress: Double) -> Double {
         Swift.max(0, Swift.min(1, progress))
-    }
-
-    // MARK: - Inverse Mapping (Value → Angle)
-
-    /// Calculate rotation angle from ISO value (inverse of isoFromProgress)
-    /// Used for AI predictions to set knob positions
-    /// - Parameters:
-    ///   - iso: ISO value
-    ///   - min: Minimum ISO value
-    ///   - max: Maximum ISO value
-    /// - Returns: Rotation angle (0° = top, increases clockwise)
-    static func angleFromISO(_ iso: Float, min: Float, max: Float) -> Angle {
-        angle(forProgress: progressFromISO(iso, min: min, max: max))
-    }
-
-    /// Calculate rotation angle from shutter speed (inverse of shutterFromProgress)
-    /// Used for AI predictions to set knob positions
-    /// - Parameters:
-    ///   - shutterSeconds: Shutter speed in seconds
-    ///   - min: Minimum shutter speed in seconds
-    ///   - max: Maximum shutter speed in seconds
-    /// - Returns: Rotation angle (0° = top, increases clockwise)
-    static func angleFromShutter(_ shutterSeconds: Double, min: Double, max: Double) -> Angle {
-        angle(forProgress: progressFromShutter(shutterSeconds, min: min, max: max))
     }
 }

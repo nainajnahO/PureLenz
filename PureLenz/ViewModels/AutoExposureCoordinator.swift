@@ -24,7 +24,7 @@ import OSLog
 /// and the AI animation.
 ///
 /// Inherits from NSObject so the exposure-ramp display link can target an
-/// `@objc` selector (same pattern as CameraService).
+/// `@objc` selector.
 @Observable
 class AutoExposureCoordinator: NSObject {
     // MARK: - Dependencies
@@ -123,7 +123,7 @@ class AutoExposureCoordinator: NSObject {
             // Short delay for camera warmup before the startup inference.
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
-            self?.triggerStartupInferenceIfReady()
+            await self?.triggerStartupInferenceIfReady()
         }
     }
 
@@ -160,10 +160,7 @@ class AutoExposureCoordinator: NSObject {
             }
 
             if let prediction = self.autoExposureManager.runManualInference(from: frame) {
-                await MainActor.run {
-                    // Reuse existing animation logic
-                    self.applyAIPrediction(iso: prediction.iso, shutter: prediction.shutterSeconds)
-                }
+                applyAIPrediction(iso: prediction.iso, shutter: prediction.shutterSeconds)
             } else {
                 holdMeteredExposure()
                 Logger.ml.info("No trained model yet - metering the scene instead")
@@ -240,7 +237,7 @@ class AutoExposureCoordinator: NSObject {
     /// metered during the warmup delay above when there is not. The app never
     /// rests in `continuousAutoExposure`, so `CameraService.currentISO` /
     /// `currentShutterSpeed` always describe the exposure actually in force.
-    private func triggerStartupInferenceIfReady() {
+    private func triggerStartupInferenceIfReady() async {
         guard cameraService.status == .configured else { return }
 
         // Respect the user's "Auto-adjust exposure on launch" setting (Settings app).
@@ -252,25 +249,17 @@ class AutoExposureCoordinator: NSObject {
             return
         }
 
-        Task { [weak self] in
-            guard let self else { return }
-            guard let frame = await self.cameraService.captureNextFrame() else {
-                await MainActor.run {
-                    self.holdMeteredExposure()
-                    Logger.ml.info("No preview frame available - holding the metered exposure")
-                }
-                return
-            }
-            if let prediction = self.autoExposureManager.runStartupInference(from: frame) {
-                await MainActor.run {
-                    self.applyAIPrediction(iso: prediction.iso, shutter: prediction.shutterSeconds)
-                }
-            } else {
-                await MainActor.run {
-                    self.holdMeteredExposure()
-                    Logger.ml.info("No trained model yet - holding the metered exposure")
-                }
-            }
+        guard let frame = await cameraService.captureNextFrame() else {
+            holdMeteredExposure()
+            Logger.ml.info("No preview frame available - holding the metered exposure")
+            return
+        }
+
+        if let prediction = autoExposureManager.runStartupInference(from: frame) {
+            applyAIPrediction(iso: prediction.iso, shutter: prediction.shutterSeconds)
+        } else {
+            holdMeteredExposure()
+            Logger.ml.info("No trained model yet - holding the metered exposure")
         }
     }
 
@@ -292,19 +281,8 @@ class AutoExposureCoordinator: NSObject {
     private func holdMeteredExposure() {
         cameraService.holdCurrentExposure { [weak self] iso, shutter in
             guard let self else { return }
-            let isoProgress = ExposureCalculator.progressFromISO(
-                iso,
-                min: self.cameraService.minISO,
-                max: self.cameraService.maxISO
-            )
-            let shutterProgress = ExposureCalculator.progressFromShutter(
-                shutter,
-                min: self.cameraService.minShutterSpeed,
-                max: self.cameraService.maxShutterSpeed
-            )
             withAnimation(.spring(duration: 0.4)) {
-                self.exposureControlVM.setProgress(control: .iso, progress: isoProgress)
-                self.exposureControlVM.setProgress(control: .shutter, progress: shutterProgress)
+                self.exposureControlVM.setKnobs(iso: iso, shutterSeconds: shutter)
             }
             self.isStartupExposureSettled = true
         }
@@ -314,28 +292,15 @@ class AutoExposureCoordinator: NSObject {
     private func applyAIPrediction(iso: Float, shutter: Double) {
         let roundedISO = cameraService.roundToNearestISO(iso)
 
-        // 1. Move the knobs to their predicted positions with a spring.
-        let isoProgress = ExposureCalculator.progressFromISO(
-            roundedISO,
-            min: cameraService.minISO,
-            max: cameraService.maxISO
-        )
-        let shutterProgress = ExposureCalculator.progressFromShutter(
-            shutter,
-            min: cameraService.minShutterSpeed,
-            max: cameraService.maxShutterSpeed
-        )
-
-        // 2. Enable the HDR glow instantly.
+        // 1. Enable the HDR glow instantly.
         isAIAnimating = true
 
-        // 3. Animate the knobs to position.
+        // 2. Spring the knobs to their predicted positions.
         withAnimation(.spring(duration: 1.0, bounce: 0.3)) {
-            exposureControlVM.setProgress(control: .iso, progress: isoProgress)
-            exposureControlVM.setProgress(control: .shutter, progress: shutterProgress)
+            exposureControlVM.setKnobs(iso: roundedISO, shutterSeconds: shutter)
         }
 
-        // 4. Ramp the actual camera exposure to the predicted values, driven by
+        // 3. Ramp the actual camera exposure to the predicted values, driven by
         //    a single CADisplayLink (see stepExposureRamp).
         rampStartISO = cameraService.currentISO
         rampTargetISO = roundedISO

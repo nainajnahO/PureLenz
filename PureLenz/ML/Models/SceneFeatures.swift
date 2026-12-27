@@ -55,7 +55,7 @@ struct SceneFeatures: Codable {
 
     // MARK: - Color Information (Secondary Features)
 
-    /// Estimated color temperature in Kelvin (2000-10000)
+    /// Estimated color temperature in Kelvin (2500-10000)
     let colorTemperature: Float
 
     /// Average saturation (0-1)
@@ -145,10 +145,15 @@ struct SceneFeatures: Codable {
 
     // MARK: - ML Conversion
 
-    /// Convert to MLFeatureProvider for CoreML inference
-    func toMLFeatureProvider() throws -> MLDictionaryFeatureProvider {
-        let dict = Self.mlFeatures.reduce(into: [String: Any]()) { dict, feature in
+    /// Convert to MLFeatureProvider for CoreML inference.
+    /// - Parameter chosenLogISO: The extra column the shutter model takes, on
+    ///   top of the scene features both models share.
+    func toMLFeatureProvider(chosenLogISO: Double? = nil) throws -> MLDictionaryFeatureProvider {
+        var dict = Self.mlFeatures.reduce(into: [String: Any]()) { dict, feature in
             dict[feature.name] = self[keyPath: feature.value]
+        }
+        if let chosenLogISO {
+            dict["chosenLogISO"] = chosenLogISO
         }
         return try MLDictionaryFeatureProvider(dictionary: dict)
     }
