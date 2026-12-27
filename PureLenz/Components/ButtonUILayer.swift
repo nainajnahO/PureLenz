@@ -100,10 +100,17 @@ struct ButtonUILayer: View {
     /// a manual AI inference. Disabled while a preview is in flight.
     private var previewButton: some View {
         let isBusy = cameraVM.isCapturingPreview || cameraVM.showRAWPreview
+        // The button is drawn well under a fingertip's size, and a near miss
+        // lands on the viewfinder and focuses. So it answers to a 44pt circle,
+        // the same minimum as the framing indicator, that shares the glass's
+        // left edge and grows away from the capture button right beside it.
+        let touchMargin = (44 - sizes.previewButtonSize) / 2
+        let touchInsets = EdgeInsets(top: touchMargin, leading: 0, bottom: touchMargin, trailing: touchMargin * 2)
 
         return Color.clear
             .frame(width: sizes.previewButtonSize, height: sizes.previewButtonSize)
             .glassEffect(.clear.interactive(), in: .circle)
+            .padding(touchInsets)
             .contentShape(Circle())
             .disabled(isBusy)
             .opacity(isBusy ? 0.5 : 1.0)
@@ -133,6 +140,9 @@ struct ButtonUILayer: View {
                 autoExposure.triggerManualInference()
             }
             .accessibilityLabel("Preview RAW Image - Long press to trigger AI exposure")
+            // Back to the drawn size, so the tip still points at the glass.
+            .padding(.vertical, -touchMargin)
+            .padding(.trailing, -touchMargin * 2)
             .popoverTip(tutorial.tip(.autoExposure, .rawPreview), arrowEdge: .bottom)
     }
 }
