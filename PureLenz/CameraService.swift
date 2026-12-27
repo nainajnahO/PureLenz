@@ -769,7 +769,7 @@ class CameraService: NSObject {
 
     override init() {
         super.init()
-        checkPermissions()
+        requestAccessIfNeeded()
 
         sessionQueue.async { [weak self] in
             guard let self = self else { return }
@@ -778,34 +778,29 @@ class CameraService: NSObject {
         }
     }
 
-    private func checkPermissions() {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
-        case .authorized:
-            // The user has previously granted access to the camera.
-            break
-        case .notDetermined:
-            // The user has not yet been presented with the option to grant video access.
-            sessionQueue.suspend()
-            AVCaptureDevice.requestAccess(for: .video) { [weak self] authorized in
-                guard let self = self else { return }
-                if !authorized {
-                    DispatchQueue.main.async {
-                        self.status = .unauthorized
-                    }
-                }
-                self.sessionQueue.resume()
-            }
-        default:
-            // The user has previously denied access.
+    /// Ask for camera access if the user has never been asked. The session queue
+    /// is held until they answer, so `configureSession` runs with the answer in.
+    private func requestAccessIfNeeded() {
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined else { return }
+
+        sessionQueue.suspend()
+        AVCaptureDevice.requestAccess(for: .video) { [sessionQueue] _ in
+            sessionQueue.resume()
+        }
+    }
+
+    private func configureSession() {
+        // Asked of the system here rather than read from `status`, which is
+        // published through the main queue and can lag. Going ahead without
+        // access fails below, and would report `.failed` to a user who needs to
+        // be told to allow the camera (#55).
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
             DispatchQueue.main.async {
                 self.status = .unauthorized
             }
+            return
         }
-    }
-    
-    private func configureSession() {
-        guard status == .unconfigured else { return }
-        
+
         session.beginConfiguration()
         session.sessionPreset = .photo
         
