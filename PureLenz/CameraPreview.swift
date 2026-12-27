@@ -157,10 +157,10 @@ struct CameraPreview: UIViewRepresentable {
         // AVCaptureDevice.RotationCoordinator in CameraService.
         let angle: CGFloat = 90
 
-        // Only touch the connection when the angle actually differs. While the
-        // water moves, a new copied frame arrives ~30×/second and each one
-        // re-runs `updateUIView`; re-setting an unchanged rotation on the live
-        // capture connection that often is work the viewfinder should not pay.
+        // Only touch the connection when the angle actually differs. While a
+        // subject is tracked, every move of its box re-runs `updateUIView`;
+        // re-setting an unchanged rotation on the live capture connection that
+        // often is work the viewfinder should not pay.
         guard layer.connection?.videoRotationAngle != angle else { return }
 
         if layer.connection?.isVideoRotationAngleSupported(angle) == true {

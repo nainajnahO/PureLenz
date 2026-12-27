@@ -3,7 +3,7 @@
 **An intelligent iOS camera app that learns your photography style**
 
 [![CI](https://github.com/nainajnahO/PureLenz/actions/workflows/ci.yml/badge.svg)](https://github.com/nainajnahO/PureLenz/actions/workflows/ci.yml)
-![iOS](https://img.shields.io/badge/iOS-26.0+-blue)
+![iOS](https://img.shields.io/badge/iOS-26.2+-blue)
 ![Swift](https://img.shields.io/badge/Swift-5.9+-orange)
 ![SwiftUI](https://img.shields.io/badge/SwiftUI-6.0-green)
 ![ML](https://img.shields.io/badge/CoreML-On--Device-purple)
@@ -59,7 +59,7 @@ The app captures **pure, unprocessed RAW photos** (professional format) with no 
 ### 1. Machine Learning That Runs On Your Phone
 
 Most AI apps send your data to cloud servers. PureLenz does everything **privately on your device**:
-- Analyzes scenes by extracting 13 different characteristics (brightness patterns, color temperature, contrast, etc.)
+- Analyzes scenes by extracting 16 different characteristics (brightness patterns, color temperature, contrast, etc.)
 - Trains a custom AI model that learns the relationship between what you see and how you shoot
 - Makes predictions in under 50 milliseconds—faster than you can blink
 
@@ -83,7 +83,7 @@ There's no "AI mode" button or complicated settings. The AI works seamlessly in 
 - Automatically applies predictions at startup
 - Visually shows recommendations by animating control knobs
 - Silently steps aside if you prefer manual control
-- Falls back gracefully to standard auto-exposure if not enough data
+- Falls back gracefully to metering the scene once and holding that exposure if not enough data
 
 **Why this matters**: Shows restraint and user-centered design: technology that helps without getting in the way.
 
@@ -116,10 +116,10 @@ The app processes high-resolution camera frames in real-time while:
 - **FIFO training queue**: Max 500 samples with automatic pruning
 - **Lazy loading**: Video frames buffered, features extracted on-demand
 - **Inverse logarithmic mapping**: Mathematical precision for UI control calibration
-- **State machine**: 6-state session management (.disabled, .ready, .inferring, .applied, .manualOverride, .error)
+- **State machine**: 6-state session management (.disabled, .loading, .ready, .applied, .manualOverride, .error)
 
 ### Performance Metrics
-- Feature extraction: <100ms (256x256 downsampling + Accelerate framework)
+- Feature extraction: <100ms (downsampling to 256px on the long edge + Accelerate framework)
 - ML inference: <50ms (BoostedTree on CPU+Neural Engine)
 - Model size: <5MB
 - Memory overhead: <100MB

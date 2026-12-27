@@ -58,11 +58,7 @@ struct ButtonUILayer: View {
                     exposureVM: exposureVM,
                     autoExposure: autoExposure,
                     haptics: haptics,
-                    buttonSize: sizes.captureButtonSize,
-                    dotSize: sizes.dotSize,
-                    isoRingRadius: sizes.isoRingRadius,
-                    shutterRingRadius: sizes.shutterRingRadius,
-                    isoZoneRadius: sizes.isoZoneRadius,
+                    sizes: sizes,
                     onCapture: {
                         TutorialTip.takePhoto.markDone()
                         // The press is acknowledged at once (the haptic in
@@ -85,13 +81,8 @@ struct ButtonUILayer: View {
                 .popoverTip(tutorial.tip(.takePhoto, .iso, .shutterSpeed), arrowEdge: .bottom)
                 .position(x: positions.captureX, y: positions.buttonY)
 
-                ExposureOverlay(
-                    activeControl: exposureVM.activeControl,
-                    currentISO: cameraService.currentISO,
-                    currentShutterSpeed: cameraService.currentShutterSpeed,
-                    deviceOrientation: cameraService.deviceOrientation
-                )
-                .position(x: textPosition.x, y: textPosition.y)
+                ExposureOverlay(exposureVM: exposureVM, cameraService: cameraService)
+                    .position(x: textPosition.x, y: textPosition.y)
             }
         }
     }
@@ -115,7 +106,6 @@ struct ButtonUILayer: View {
             .disabled(isBusy)
             .opacity(isBusy ? 0.5 : 1.0)
             .onTapGesture {
-                guard !isBusy else { return }
                 if cameraVM.startPreviewCapture() {
                     TutorialTip.rawPreview.markDone()
                     haptics.impact(.light)

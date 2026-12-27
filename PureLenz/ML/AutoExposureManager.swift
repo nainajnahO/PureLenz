@@ -27,7 +27,6 @@ class AutoExposureManager {
         case disabled              // Not enough training data, no model available
         case loading               // Models exist on disk, being loaded
         case ready                 // Model loaded, waiting for startup
-        case inferring             // Running inference
         case applied               // AI exposure applied successfully
         case manualOverride        // User dragged knob, AI disabled for session
         case error(String)         // Model loading/inference failed
@@ -50,8 +49,10 @@ class AutoExposureManager {
 
     // MARK: - Dependencies
 
-    private var isoModel: MLModel?
-    private var shutterModel: MLModel?
+    /// Both models or neither: the shutter model takes the ISO model's output.
+    private typealias Models = (iso: MLModel, shutter: MLModel)
+
+    private var models: Models?
     private let featureExtractor = SceneFeatureExtractor()
     private let dataManager: TrainingDataManager
     private let trainer: ModelTrainer
@@ -87,7 +88,7 @@ class AutoExposureManager {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.handleBatteryStateChange()
+            self?.checkAndTriggerTrainingIfNeeded()
         }
 
         // The battery observer only fires on state *changes*, so a launch that
@@ -123,10 +124,9 @@ class AutoExposureManager {
         let shutterURL = MLFiles.shutterModelURL
 
         guard MLFiles.modelsInstalled else {
-            isoModel = nil
-            shutterModel = nil
+            models = nil
             state = .disabled
-            Logger.ml.info("No ML models found - will use iOS auto until trained")
+            Logger.ml.info("No ML models found - will hold the metered exposure until trained")
             return
         }
 
@@ -134,7 +134,7 @@ class AutoExposureManager {
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let newState: State
-            var models: (iso: MLModel, shutter: MLModel)?
+            var models: Models?
             do {
                 let config = MLModelConfiguration()
                 config.computeUnits = .cpuAndNeuralEngine
@@ -151,8 +151,7 @@ class AutoExposureManager {
 
             DispatchQueue.main.async {
                 guard let self else { return }
-                self.isoModel = models?.iso
-                self.shutterModel = models?.shutter
+                self.models = models
                 self.state = newState
 
                 // The freshness gate only asks whether the two files exist, and
@@ -180,16 +179,14 @@ class AutoExposureManager {
             return nil
         }
 
-        guard case .ready = state,
-              let isoModel = isoModel,
-              let shutterModel = shutterModel else {
+        guard state == .ready, let models else {
             Logger.ml.debug("Models not ready for inference")
             return nil
         }
 
-        guard let prediction = performInference(
-            from: frame, isoModel: isoModel, shutterModel: shutterModel, label: "Sequential"
-        ) else { return nil }
+        guard let prediction = performInference(from: frame, models: models, label: "Sequential") else {
+            return nil
+        }
 
         hasRunStartupInference = true
         return prediction
@@ -200,13 +197,12 @@ class AutoExposureManager {
     /// - Parameter frame: Live camera preview frame plus the exposure it was captured with
     /// - Returns: (iso, shutterSeconds) if successful, nil otherwise
     func runManualInference(from frame: CameraService.CapturedFrame) -> (iso: Float, shutterSeconds: Double)? {
-        guard let isoModel = isoModel,
-              let shutterModel = shutterModel else {
+        guard let models else {
             Logger.ml.debug("Models not available for manual inference")
             return nil
         }
 
-        // Allow manual inference unless disabled, still loading, or already inferring
+        // Allow manual inference unless disabled, still loading, or failed
         switch state {
         case .disabled:
             Logger.ml.debug("Cannot run inference - no models trained yet")
@@ -217,16 +213,11 @@ class AutoExposureManager {
         case .error(let message):
             Logger.ml.error("Cannot run inference - error state: \(message)")
             return nil
-        case .inferring:
-            Logger.ml.debug("Inference already in progress")
-            return nil
-        default:
-            break // .ready, .applied, .manualOverride are all valid
+        case .ready, .applied, .manualOverride:
+            break
         }
 
-        return performInference(
-            from: frame, isoModel: isoModel, shutterModel: shutterModel, label: "Manual"
-        )
+        return performInference(from: frame, models: models, label: "Manual")
     }
 
     /// Re-run inference because the metering point moved: a tap landed focus,
@@ -243,28 +234,22 @@ class AutoExposureManager {
     /// - Parameter frame: Live camera preview frame plus the exposure and metering point it was captured with
     /// - Returns: (iso, shutterSeconds) if successful, nil otherwise
     func runFocusInference(from frame: CameraService.CapturedFrame) -> (iso: Float, shutterSeconds: Double)? {
-        guard state == .applied,
-              let isoModel = isoModel,
-              let shutterModel = shutterModel else {
+        guard state == .applied, let models else {
             Logger.ml.debug("Skipping spot re-metering - model is not holding the exposure")
             return nil
         }
 
-        return performInference(
-            from: frame, isoModel: isoModel, shutterModel: shutterModel, label: "Spot"
-        )
+        return performInference(from: frame, models: models, label: "Spot")
     }
 
-    /// Shared body of startup and manual inference: extract features, run the
+    /// Shared body of startup, manual and spot inference: extract features, run the
     /// two-stage prediction, and drive the `state` transitions. `label`
     /// prefixes the log lines.
     private func performInference(
         from frame: CameraService.CapturedFrame,
-        isoModel: MLModel,
-        shutterModel: MLModel,
+        models: Models,
         label: String
     ) -> (iso: Float, shutterSeconds: Double)? {
-        state = .inferring
         let start = ContinuousClock.now
 
         // 1. Extract features
@@ -291,15 +276,11 @@ class AutoExposureManager {
 
         // 2. SEQUENTIAL PREDICTION
         do {
-            let prediction = try predictExposure(
-                features: features,
-                isoModel: isoModel,
-                shutterModel: shutterModel
-            )
+            let prediction = try predictExposure(features: features, models: models)
 
             let elapsed = start.duration(to: .now)
             Logger.ml.info("""
-                \(label) ML inference completed in \(elapsed.formatted(.units(allowed: [.milliseconds], width: .abbreviated, fractionalPart: .show(length: 1)))): \
+                \(label) ML inference completed in \(elapsed.milliseconds): \
                 ISO \(Int(prediction.iso)), shutter 1/\(Int(1.0 / prediction.shutterSeconds))
                 """)
 
@@ -319,25 +300,18 @@ class AutoExposureManager {
     /// exponentiated back to raw ISO / seconds here.
     private func predictExposure(
         features: SceneFeatures,
-        isoModel: MLModel,
-        shutterModel: MLModel
+        models: Models
     ) throws -> (iso: Float, shutterSeconds: Double) {
-        let sceneFeatures = try features.toMLFeatureProvider()
-
         // Step 1: Predict log2(ISO) from scene features
-        let isoPrediction = try isoModel.prediction(from: sceneFeatures)
+        let isoPrediction = try models.iso.prediction(from: features.toMLFeatureProvider())
         guard let predictedLogISO = isoPrediction.featureValue(for: "targetLogISO")?.doubleValue else {
             throw InferenceError.invalidModelOutput("targetLogISO")
         }
 
         // Step 2: Predict log2(shutter) from scene features + predicted log2(ISO)
-        var shutterFeaturesDict = sceneFeatures.featureNames.reduce(into: [String: Any]()) { dict, name in
-            dict[name] = sceneFeatures.featureValue(for: name)?.doubleValue ?? 0.0
-        }
-        shutterFeaturesDict["chosenLogISO"] = predictedLogISO
-
-        let shutterFeatures = try MLDictionaryFeatureProvider(dictionary: shutterFeaturesDict)
-        let shutterPrediction = try shutterModel.prediction(from: shutterFeatures)
+        let shutterPrediction = try models.shutter.prediction(
+            from: features.toMLFeatureProvider(chosenLogISO: predictedLogISO)
+        )
 
         guard let predictedLogShutter = shutterPrediction.featureValue(for: "targetLogShutter")?.doubleValue else {
             throw InferenceError.invalidModelOutput("targetLogShutter")
@@ -358,10 +332,7 @@ class AutoExposureManager {
     /// Reset for next session (called by the coordinator on becoming active)
     func resetForNewSession() {
         hasRunStartupInference = false
-        // Reset state to .ready if it was .applied or .manualOverride
-        if case .applied = state {
-            state = .ready
-        } else if case .manualOverride = state {
+        if state == .applied || state == .manualOverride {
             state = .ready
         }
     }
@@ -416,56 +387,40 @@ class AutoExposureManager {
         checkAndTriggerTrainingIfNeeded()
     }
 
-    /// Handle battery state changes - trigger training if now charging
-    private func handleBatteryStateChange() {
-        let batteryState = UIDevice.current.batteryState
-
-        if batteryState == .charging || batteryState == .full {
-            checkAndTriggerTrainingIfNeeded()
-        }
-    }
-
     /// Check conditions and trigger training if appropriate.
     ///
-    /// Two of the three callers — `init` and `handleBatteryStateChange` — fire on
+    /// Two of the three callers — `init` and the battery observer — fire on
     /// events that imply nothing about new data, so without the freshness check
     /// below every launch-while-charging and every plug-in retrained the same
     /// dataset into the same two models. That cost lands on the launch path,
     /// scales with the sample cap, and briefly unlinks a perfectly good model
     /// while the freshly built one is copied over it.
     private func checkAndTriggerTrainingIfNeeded() {
-        // Only train if device is charging
-        let batteryState = UIDevice.current.batteryState
-        guard batteryState == .charging || batteryState == .full else {
-            // Same condition as the freshness guard below, so the log describes
-            // what would actually happen once charging rather than a narrower
-            // version of it.
-            if dataManager.dataset.isReadyForTraining
-                && (dataManager.dataset.hasUntrainedSamples || !MLFiles.modelsInstalled) {
-                Logger.ml.debug("Ready to train (\(self.dataManager.dataset.samples.count) samples) but waiting for charging")
-            }
-            return
-        }
+        let dataset = dataManager.dataset
 
         // Must have enough samples
-        guard dataManager.dataset.isReadyForTraining else {
-            return
-        }
+        guard dataset.isReadyForTraining else { return }
 
         // Nothing has changed since the last run, so a run now would rebuild the
         // same models from the same rows. The installed-models check is what
         // keeps that from stranding a dataset whose models went missing without
         // the dataset itself changing — no marker on disk can vouch for a model
         // that isn't there.
-        guard dataManager.dataset.hasUntrainedSamples || !MLFiles.modelsInstalled else {
-            Logger.ml.debug("Skipping training: models already trained on all \(self.dataManager.dataset.samples.count) samples")
+        guard dataset.hasUntrainedSamples || !MLFiles.modelsInstalled else {
+            Logger.ml.debug("Skipping training: models already trained on all \(dataset.samples.count) samples")
             return
         }
 
-        Logger.ml.info("Starting training: device charging + \(self.dataManager.dataset.samples.count) samples")
+        // Only train if device is charging
+        let batteryState = UIDevice.current.batteryState
+        guard batteryState == .charging || batteryState == .full else {
+            Logger.ml.debug("Ready to train (\(dataset.samples.count) samples) but waiting for charging")
+            return
+        }
+
+        Logger.ml.info("Starting training: device charging + \(dataset.samples.count) samples")
         trainer.train()
     }
-
 }
 
 // MARK: - Notification Names

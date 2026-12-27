@@ -14,6 +14,24 @@ import CoreML
 import TabularData
 @testable import PureLenz
 
+/// A mid-grey scene. Tests override only what they are about.
+private func makeFeatures(
+    spotLuminance: Float = 0.5, hasSpotMeter: Float = 0, meteringPoint: CGPoint? = nil
+) -> SceneFeatures {
+    SceneFeatures(
+        meanLuminance: 0.5, medianLuminance: 0.5, minLuminance: 0, maxLuminance: 1,
+        stdDevLuminance: 0.2, shadowsPercent: 0.2, midtonesPercent: 0.6,
+        highlightsPercent: 0.2, clippedHighlightsPercent: 0.01,
+        clippedShadowsPercent: 0.01, colorTemperature: 5500, saturation: 0.3,
+        centerWeightedLuminance: 0.5, sceneLightLevel: 3.3, spotLuminance: spotLuminance,
+        hasSpotMeter: hasSpotMeter, timestamp: Date(), meteringPoint: meteringPoint
+    )
+}
+
+private func makeSample() -> TrainingSample {
+    TrainingSample(features: makeFeatures(), iso: 64, shutterSeconds: 1.0 / 256.0)
+}
+
 @Suite("ExposureCalculator")
 struct ExposureCalculatorTests {
     // Typical iPhone ISO range used across these tests.
@@ -41,14 +59,14 @@ struct ExposureCalculatorTests {
         #expect(abs(iso - geometricMean) < 1.0)
     }
 
-    @Test("angleFromISO is the inverse of isoFromProgress (round trip)")
-    func angleAndProgressRoundTrip() {
+    @Test("progressFromISO is the inverse of isoFromProgress (round trip)")
+    func isoAndProgressRoundTrip() {
         let originalProgress = 0.42
         let iso = ExposureCalculator.isoFromProgress(originalProgress, min: minISO, max: maxISO)
-        let angle = ExposureCalculator.angleFromISO(iso, min: minISO, max: maxISO)
+        let progress = ExposureCalculator.progressFromISO(iso, min: minISO, max: maxISO)
+        let angle = ExposureCalculator.angle(forProgress: progress)
 
-        // angleFromISO maps progress 0...1 across the knob's arc, which is
-        // deliberately less than a full turn — see sweepDegrees.
+        // The knob's arc is deliberately less than a full turn — see sweepDegrees.
         let expectedDegrees = originalProgress * ExposureControlConstants.sweepDegrees
         #expect(abs(angle.degrees - expectedDegrees) < 0.1)
     }
@@ -67,18 +85,18 @@ struct ExposureCalculatorTests {
         #expect(abs(slowest - max) < 1e-9)
     }
 
-    @Test("angleFromShutter clamps to the knob's arc for out-of-range shutter values")
-    func angleFromShutterClampsToValidRange() {
+    @Test("progressFromShutter clamps to the knob's arc for out-of-range shutter values")
+    func progressFromShutterClampsToValidRange() {
         let min = CameraConstants.fastestManualShutter
         let max = CameraConstants.slowestManualShutter
 
-        // Faster than the minimum → clamp to 0°
-        let tooFast = ExposureCalculator.angleFromShutter(1.0 / 8000.0, min: min, max: max)
-        #expect(tooFast.degrees == 0)
+        // Faster than the minimum → clamp to the start of the arc
+        let tooFast = ExposureCalculator.progressFromShutter(1.0 / 8000.0, min: min, max: max)
+        #expect(ExposureCalculator.angle(forProgress: tooFast).degrees == 0)
 
         // Slower than the maximum → clamp to the far end of the arc
-        let tooSlow = ExposureCalculator.angleFromShutter(2.0, min: min, max: max)
-        #expect(tooSlow.degrees == ExposureControlConstants.sweepDegrees)
+        let tooSlow = ExposureCalculator.progressFromShutter(2.0, min: min, max: max)
+        #expect(ExposureCalculator.angle(forProgress: tooSlow).degrees == ExposureControlConstants.sweepDegrees)
     }
 
     /// The whole point of the wall: the two ends must not be the same bearing.
@@ -286,32 +304,7 @@ struct SceneLightLevelTests {
 
 @Suite("DataFrameBuilder log-space targets")
 struct DataFrameBuilderTests {
-    private let samples = [
-        TrainingSample(
-            features: SceneFeatures(
-                meanLuminance: 0.5,
-                medianLuminance: 0.5,
-                minLuminance: 0.0,
-                maxLuminance: 1.0,
-                stdDevLuminance: 0.2,
-                shadowsPercent: 0.2,
-                midtonesPercent: 0.6,
-                highlightsPercent: 0.2,
-                clippedHighlightsPercent: 0.01,
-                clippedShadowsPercent: 0.01,
-                colorTemperature: 5500,
-                saturation: 0.3,
-                centerWeightedLuminance: 0.5,
-                sceneLightLevel: 3.3,
-                spotLuminance: 0.5,
-                hasSpotMeter: 0,
-                timestamp: Date(),
-                meteringPoint: nil
-            ),
-            iso: 64,
-            shutterSeconds: 1.0 / 256.0
-        )
-    ]
+    private let samples = [makeSample()]
 
     @Test("ISO DataFrame stores targets as log2 and includes sceneLightLevel")
     func isoDataFrameUsesLogTargets() {
@@ -411,13 +404,8 @@ struct DataFrameBuilderTests {
     /// the point included, which is what makes the column recomputable later.
     @Test("a spot-metered sample round-trips its point")
     func spotSampleRoundTrips() throws {
-        let tapped = SceneFeatures(
-            meanLuminance: 0.5, medianLuminance: 0.5, minLuminance: 0, maxLuminance: 1,
-            stdDevLuminance: 0.2, shadowsPercent: 0.2, midtonesPercent: 0.6,
-            highlightsPercent: 0.2, clippedHighlightsPercent: 0.01,
-            clippedShadowsPercent: 0.01, colorTemperature: 5500, saturation: 0.3,
-            centerWeightedLuminance: 0.5, sceneLightLevel: 3.3, spotLuminance: 0.125,
-            hasSpotMeter: 1, timestamp: Date(), meteringPoint: CGPoint(x: 0.25, y: 0.75)
+        let tapped = makeFeatures(
+            spotLuminance: 0.125, hasSpotMeter: 1, meteringPoint: CGPoint(x: 0.25, y: 0.75)
         )
 
         let restored = try JSONDecoder().decode(SceneFeatures.self, from: JSONEncoder().encode(tapped))
@@ -691,26 +679,11 @@ struct SampleThumbnailTests {
 
 @Suite("Training dataset eviction")
 struct TrainingDatasetEvictionTests {
-    private func sample() -> TrainingSample {
-        TrainingSample(
-            features: SceneFeatures(
-                meanLuminance: 0.5, medianLuminance: 0.5, minLuminance: 0, maxLuminance: 1,
-                stdDevLuminance: 0.2, shadowsPercent: 0.2, midtonesPercent: 0.6,
-                highlightsPercent: 0.2, clippedHighlightsPercent: 0.01,
-                clippedShadowsPercent: 0.01, colorTemperature: 5500, saturation: 0.3,
-                centerWeightedLuminance: 0.5, sceneLightLevel: 3.3, spotLuminance: 0.5,
-                hasSpotMeter: 0, timestamp: Date(), meteringPoint: nil
-            ),
-            iso: 64,
-            shutterSeconds: 1.0 / 256.0
-        )
-    }
-
     @Test("adding below the cap evicts nothing")
     func noEvictionBelowCap() {
         var dataset = TrainingDataset()
         for _ in 0..<TrainingDataset.defaultMaxSamples {
-            #expect(dataset.addSample(sample()).isEmpty)
+            #expect(dataset.addSample(makeSample()).isEmpty)
         }
         #expect(dataset.samples.count == TrainingDataset.defaultMaxSamples)
     }
@@ -721,10 +694,10 @@ struct TrainingDatasetEvictionTests {
     @Test("passing the cap returns the dropped sample so its thumbnail can be released")
     func evictionReportsDroppedSample() {
         var dataset = TrainingDataset()
-        for _ in 0..<TrainingDataset.defaultMaxSamples { dataset.addSample(sample()) }
+        for _ in 0..<TrainingDataset.defaultMaxSamples { dataset.addSample(makeSample()) }
 
         let oldest = dataset.samples[0].id
-        let evicted = dataset.addSample(sample())
+        let evicted = dataset.addSample(makeSample())
 
         #expect(evicted.map(\.id) == [oldest])
         #expect(dataset.samples.count == TrainingDataset.defaultMaxSamples)
@@ -738,10 +711,10 @@ struct TrainingDatasetEvictionTests {
     @Test("lowering the cap returns the entire backlog it drops")
     func loweringCapReturnsWholeBacklog() {
         var dataset = TrainingDataset()
-        for _ in 0..<20 { dataset.addSample(sample(), maxSamples: 100) }
+        for _ in 0..<20 { dataset.addSample(makeSample(), maxSamples: 100) }
 
         let survivors = dataset.samples.suffix(4).map(\.id)
-        let evicted = dataset.addSample(sample(), maxSamples: 5)
+        let evicted = dataset.addSample(makeSample(), maxSamples: 5)
 
         // 21 samples against a cap of 5: 16 go, the last 4 plus the new one stay.
         #expect(evicted.count == 16)
@@ -754,10 +727,10 @@ struct TrainingDatasetEvictionTests {
     @Test("raising the cap stops evicting immediately")
     func raisingCapStopsEviction() {
         var dataset = TrainingDataset()
-        for _ in 0..<10 { dataset.addSample(sample(), maxSamples: 10) }
+        for _ in 0..<10 { dataset.addSample(makeSample(), maxSamples: 10) }
 
-        #expect(dataset.addSample(sample(), maxSamples: 10).count == 1)
-        #expect(dataset.addSample(sample(), maxSamples: 50).isEmpty)
+        #expect(dataset.addSample(makeSample(), maxSamples: 10).count == 1)
+        #expect(dataset.addSample(makeSample(), maxSamples: 50).isEmpty)
         #expect(dataset.samples.count == 11)
     }
 }
@@ -767,21 +740,6 @@ struct TrainingDatasetEvictionTests {
 /// the state that decides whether a run has anything to add.
 @Suite("Training freshness")
 struct TrainingFreshnessTests {
-    private func sample() -> TrainingSample {
-        TrainingSample(
-            features: SceneFeatures(
-                meanLuminance: 0.5, medianLuminance: 0.5, minLuminance: 0, maxLuminance: 1,
-                stdDevLuminance: 0.2, shadowsPercent: 0.2, midtonesPercent: 0.6,
-                highlightsPercent: 0.2, clippedHighlightsPercent: 0.01,
-                clippedShadowsPercent: 0.01, colorTemperature: 5500, saturation: 0.3,
-                centerWeightedLuminance: 0.5, sceneLightLevel: 3.3, spotLuminance: 0.5,
-                hasSpotMeter: 0, timestamp: Date(), meteringPoint: nil
-            ),
-            iso: 64,
-            shutterSeconds: 1.0 / 256.0
-        )
-    }
-
     /// A dataset that has never been trained must train, whatever its age.
     /// Round-trip through the same encoder configuration `TrainingDataManager`
     /// uses, so anything that survives here survives a real save/load.
@@ -796,7 +754,7 @@ struct TrainingFreshnessTests {
     @Test("an untrained dataset has work to do")
     func untrainedDatasetNeedsTraining() {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
 
         #expect(dataset.trainedThroughSampleID == nil)
         #expect(dataset.hasUntrainedSamples)
@@ -806,7 +764,7 @@ struct TrainingFreshnessTests {
     @Test("a dataset already trained through its newest sample has nothing to add")
     func trainedDatasetIsUpToDate() {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
 
         dataset.trainedThroughSampleID = dataset.samples.last?.id
 
@@ -816,10 +774,10 @@ struct TrainingFreshnessTests {
     @Test("a sample recorded after a run makes the dataset stale again")
     func newSampleInvalidatesTraining() {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
         dataset.trainedThroughSampleID = dataset.samples.last?.id
 
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
 
         #expect(dataset.hasUntrainedSamples)
     }
@@ -832,13 +790,13 @@ struct TrainingFreshnessTests {
     @Test("a sample recorded mid-run is not covered by that run")
     func sampleAddedDuringTrainingSurvives() {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
 
         // Run starts: the trainer snapshots the dataset as it stands now.
         let snapshotNewest = dataset.samples.last?.id
 
         // User keeps shooting while the fit runs.
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
 
         // Run finishes and reports the newest sample it actually trained on.
         dataset.trainedThroughSampleID = snapshotNewest
@@ -855,13 +813,13 @@ struct TrainingFreshnessTests {
     @Test("a sample recorded in the same second as the trained one still counts")
     func sameSecondSampleSurvivesRoundTrip() throws {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
 
         // Run completes against the dataset as it stands.
         dataset.trainedThroughSampleID = dataset.samples.last?.id
 
         // Second capture, immediately after — same wall-clock second.
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
         #expect(dataset.hasUntrainedSamples)
 
         #expect(try roundTrip(dataset).hasUntrainedSamples)
@@ -870,7 +828,7 @@ struct TrainingFreshnessTests {
     @Test("freshness survives a save/load round-trip")
     func freshnessSurvivesEncoding() throws {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
         dataset.trainedThroughSampleID = dataset.samples.last?.id
 
         #expect(!(try roundTrip(dataset).hasUntrainedSamples))
@@ -882,12 +840,12 @@ struct TrainingFreshnessTests {
     @Test("eviction does not disturb the marker")
     func evictionKeepsMarkerValid() {
         var dataset = TrainingDataset()
-        dataset.addSample(sample(), maxSamples: 2)
-        dataset.addSample(sample(), maxSamples: 2)
+        dataset.addSample(makeSample(), maxSamples: 2)
+        dataset.addSample(makeSample(), maxSamples: 2)
         dataset.trainedThroughSampleID = dataset.samples.last?.id
 
         // Third capture evicts the oldest and becomes the newest itself.
-        let evicted = dataset.addSample(sample(), maxSamples: 2)
+        let evicted = dataset.addSample(makeSample(), maxSamples: 2)
 
         #expect(evicted.count == 1)
         #expect(dataset.samples.count == 2)
@@ -899,7 +857,7 @@ struct TrainingFreshnessTests {
     @Test("a dataset from before the marker existed decodes as never-trained")
     func legacyDatasetDecodes() throws {
         var dataset = TrainingDataset()
-        dataset.addSample(sample())
+        dataset.addSample(makeSample())
         dataset.trainedThroughSampleID = dataset.samples.last?.id
 
         // Strip the marker key to produce a file as an older build would write it.

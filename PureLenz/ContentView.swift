@@ -36,20 +36,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             // LAYER 1: Live camera feed (background)
-            CameraFeedView(
-                cameraService: scene.cameraService,
-                showRAWPreview: scene.cameraVM.showRAWPreview,
-                rawPreviewImage: scene.cameraVM.rawPreviewImage,
-                onCropFraction: { fraction in
-                    scene.cameraVM.setPreviewCropFraction(fraction)
-                },
-                water: scene.cameraVM.water,
-                focusRippleFrame: scene.cameraVM.focusRippleFrame,
-                onFocusTouch: { phase, viewPoint, devicePoint in
-                    scene.cameraVM.focusTouch(phase, viewPoint: viewPoint, devicePoint: devicePoint)
-                },
-                isFollowMetering: scene.cameraVM.isFollowMetering
-            )
+            CameraFeedView(cameraService: scene.cameraService, cameraVM: scene.cameraVM)
             .popoverTip(scene.tutorial.tip(.focus, .track), attachmentAnchor: .point(.center))
 
             // LAYER 2: Button UI (foreground)

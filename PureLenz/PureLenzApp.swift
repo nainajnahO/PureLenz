@@ -40,7 +40,7 @@ struct PureLenzApp: App {
             "showFramingIndicator": true,
             "autoExposureOnLaunch": true,
             "contributeTrainingData": true,
-            "maxTrainingSamples": 500,
+            "maxTrainingSamples": TrainingDataset.defaultMaxSamples,
             "showTutorialAgain": false
         ])
 

@@ -179,7 +179,7 @@ class SceneFeatureExtractor {
         )
 
         let elapsed = start.duration(to: .now)
-        Logger.ml.debug("Feature extraction: \(elapsed.formatted(.units(allowed: [.milliseconds], width: .abbreviated, fractionalPart: .show(length: 1))))")
+        Logger.ml.debug("Feature extraction: \(elapsed.milliseconds)")
 
         return (features, includeThumbnail ? jpegData(of: downsampled) : nil)
     }
@@ -380,7 +380,6 @@ class SceneFeatureExtractor {
         // Saturation must be per pixel — the saturation of the average color is
         // not the average saturation.
         var totalR: Float = 0
-        var totalG: Float = 0
         var totalB: Float = 0
         var totalSaturation: Float = 0
 
@@ -389,7 +388,6 @@ class SceneFeatureExtractor {
             let g = Float(pixelData[offset + 1]) / 255.0
             let b = Float(pixelData[offset + 2]) / 255.0
             totalR += r
-            totalG += g
             totalB += b
 
             let maxComponent = max(r, g, b)
@@ -400,17 +398,14 @@ class SceneFeatureExtractor {
         let pixelCount = Float(width * height)
         let temperature = estimateColorTemperature(
             r: totalR / pixelCount,
-            g: totalG / pixelCount,
             b: totalB / pixelCount
         )
 
         return (temperature, totalSaturation / pixelCount)
     }
 
-    /// Estimate color temperature from RGB ratios
-    /// Uses simplified McCamy's approximation
-    private func estimateColorTemperature(r: Float, g: Float, b: Float) -> Float {
-        // Blue/Red ratio approach
+    /// Estimate color temperature from the blue/red ratio
+    private func estimateColorTemperature(r: Float, b: Float) -> Float {
         let ratio = b / max(r, 0.001)
 
         // Map ratio to temperature (empirical calibration)

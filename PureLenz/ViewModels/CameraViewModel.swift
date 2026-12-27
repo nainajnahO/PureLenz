@@ -17,7 +17,7 @@
 import SwiftUI
 import Observation
 
-/// ViewModel responsible for camera lifecycle, orientation tracking, and preview management
+/// ViewModel responsible for camera lifecycle, focus touches, and preview management
 /// Extracts camera-related business logic from ContentView
 @Observable
 class CameraViewModel {
@@ -157,7 +157,7 @@ class CameraViewModel {
         if newPhase == .active {
             cameraService.startSession()
             hapticManager.start()
-        } else if newPhase == .background || newPhase == .inactive {
+        } else {
             cameraService.stopSession()
             hapticManager.stop()
             previewDismissTask?.cancel()
@@ -182,7 +182,7 @@ class CameraViewModel {
         }
     }
 
-    /// Setup camera callbacks (call on view appear)
+    /// Setup camera callbacks (called once, by `CameraScene`)
     func setupCamera() {
         cameraService.onPreviewCaptured = { [weak self] image in
             guard let self = self else { return }
@@ -305,7 +305,7 @@ class CameraViewModel {
                 holdTask?.cancel()
             }
 
-        case .ended:
+        case .ended, .cancelled:
             holdTask?.cancel()
             // A lift between the stages is the finger declining the second
             // one; the rumble promising it, and the warming dots, stop with
@@ -315,11 +315,14 @@ class CameraViewModel {
                 water.cool()
             }
             water.lift()
-            guard holdStage == .none else {
-                // The hold already chose; the lift just lets the water go. The
-                // lit patch fades on its own, the tracking marker takes over.
-                // (After the second stage the water was let go already, and
-                // both of these are no-ops.)
+            guard phase == .ended, holdStage == .none else {
+                // Either the hold already chose, and the lift just lets the
+                // water go: the lit patch fades on its own, the tracking marker
+                // takes over. (After the second stage the water was let go
+                // already, and both of these are no-ops.) Or the system took
+                // the finger, so nothing was chosen and nothing waits for a
+                // lens that was never asked; a subject already grabbed stays
+                // grabbed.
                 water.settle()
                 return
             }
@@ -333,18 +336,6 @@ class CameraViewModel {
                 guard !Task.isCancelled else { return }
                 water.settle()
             }
-
-        case .cancelled:
-            // Nothing was chosen: the water lets go and nothing waits for a
-            // lens that was never asked. A hold that had already grabbed keeps
-            // what it grabbed — the system took the finger, not the subject.
-            holdTask?.cancel()
-            hapticManager.stopRisingRumble()
-            if holdStage == .tracking {
-                water.cool()
-            }
-            water.lift()
-            water.settle()
         }
     }
 

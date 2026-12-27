@@ -34,25 +34,40 @@ private struct TrackingMarker: View {
     }
 }
 
+/// The water's refracted copy of the viewfinder, up only while the water moves.
+///
+/// SwiftUI cannot bend the preview layer itself, so while this is up the app is
+/// drawing the camera and distorting what it draws (see `WaterRefraction`).
+/// Laid out exactly like the RAW snapshot in `CameraFeedView`, which is already
+/// proven to match the live preview's aspect-fill framing. The live preview is
+/// left running underneath: the copy is opaque, and where the warp samples past
+/// its edge, live pixels show through instead of black.
+///
+/// Its own view so that the ~30 frames a second re-render only this, not the
+/// whole camera screen.
+private struct RippleCopy: View {
+    let cameraVM: CameraViewModel
+    let size: CGSize
+
+    var body: some View {
+        if let frame = cameraVM.focusRippleFrame {
+            Image(uiImage: frame)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .waterRefraction(surface: cameraVM.water)
+                // The copy sits over the viewfinder while the water settles; a
+                // finger arriving in that tail must still reach the preview
+                // underneath.
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 struct CameraFeedView: View {
     let cameraService: CameraService
-    let showRAWPreview: Bool
-    let rawPreviewImage: UIImage?
-    /// Surfaces the preview layer's true short-axis crop fraction up to the view
-    /// model (see `CameraPreview`); drives the framing indicator's yellow box.
-    var onCropFraction: ((CGFloat) -> Void)? = nil
-    /// The water the viewfinder is seen through while focusing. Laid over the
-    /// preview's own bounds, so the finger's point and the surface share a
-    /// coordinate space by construction.
-    let water: WaterSurface
-    /// The app-drawn copy of the viewfinder that the water refracts, present
-    /// only while the water moves (see `WaterRefraction`).
-    var focusRippleFrame: UIImage? = nil
-    /// Surfaces a finger on the viewfinder, already converted to a sensor point (see `CameraPreview`).
-    var onFocusTouch: ((FocusTouchPhase, _ viewPoint: CGPoint, _ devicePoint: CGPoint) -> Void)? = nil
-    /// Whether the tracked subject is being re-metered as well as focused —
-    /// the marker's colour (see `TrackingMarker`).
-    var isFollowMetering = false
+    let cameraVM: CameraViewModel
 
     /// The preview layer, for mapping the tracked subject's sensor-space box
     /// onto the screen. Set once the preview is made (see `CameraPreview`).
@@ -64,35 +79,16 @@ struct CameraFeedView: View {
                 ZStack {
                     CameraPreview(
                         session: cameraService.session,
-                        onCropFraction: onCropFraction,
-                        onFocusTouch: onFocusTouch,
+                        onCropFraction: cameraVM.setPreviewCropFraction,
+                        onFocusTouch: cameraVM.focusTouch,
                         onPreviewLayer: { previewLayer = $0 }
                     )
                         .frame(width: geometry.size.width, height: geometry.size.height)
-                        .opacity(showRAWPreview ? 0 : 1)
+                        .opacity(cameraVM.showRAWPreview ? 0 : 1)
 
-                    // The water's refracted copy of the viewfinder. SwiftUI
-                    // cannot bend the preview layer itself, so while this is up
-                    // the app is drawing the camera and distorting what it draws.
-                    // Laid out exactly like the RAW snapshot below, which is
-                    // already proven to match the live preview's aspect-fill
-                    // framing. The live preview is left running underneath: the
-                    // copy is opaque, and where the warp samples past its edge,
-                    // live pixels show through instead of black.
-                    if let focusRippleFrame {
-                        Image(uiImage: focusRippleFrame)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: geometry.size.width, height: geometry.size.height)
-                            .clipped()
-                            .waterRefraction(surface: water)
-                            // The copy sits over the viewfinder while the water
-                            // settles; a finger arriving in that tail must still
-                            // reach the preview underneath.
-                            .allowsHitTesting(false)
-                    }
+                    RippleCopy(cameraVM: cameraVM, size: geometry.size)
 
-                    if showRAWPreview, let previewImage = rawPreviewImage {
+                    if cameraVM.showRAWPreview, let previewImage = cameraVM.rawPreviewImage {
                         // CameraService applies the same fixed orientation the live
                         // preview uses, so the snapshot is shown as-is — no rotation.
                         // This matches the live preview in every device orientation
@@ -113,7 +109,7 @@ struct CameraFeedView: View {
                     // breathes where the finger lifted.
                     if let bounds = cameraService.trackedSubjectBounds, let previewLayer {
                         let rect = previewLayer.layerRectConverted(fromMetadataOutputRect: bounds)
-                        TrackingMarker(isFollowMetering: isFollowMetering)
+                        TrackingMarker(isFollowMetering: cameraVM.isFollowMetering)
                             .frame(width: rect.width, height: rect.height)
                             .position(x: rect.midX, y: rect.midY)
                             // Each new box is a real move (CameraService holds
@@ -126,9 +122,10 @@ struct CameraFeedView: View {
                 }
                 .animation(.easeOut(duration: 0.25), value: cameraService.trackedSubjectBounds == nil)
                 // Fires at first layout, before any finger can land, and the
-                // preview is framed to this same size.
+                // preview is framed to this same size, so the finger's point and
+                // the water share a coordinate space by construction.
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-                    water.resize(to: size)
+                    cameraVM.water.resize(to: size)
                 }
             }
             .ignoresSafeArea()
