@@ -13,11 +13,11 @@
 
 <table>
   <tr>
-    <td><img src="PureLenz/media/B.jpeg" /></td>
-    <td rowspan="2"><img src="PureLenz/media/D.jpeg" /></td>
+    <td><img src="media/B.jpeg" /></td>
+    <td rowspan="2"><img src="media/D.jpeg" /></td>
   </tr>
   <tr>
-    <td><img src="PureLenz/media/A.jpeg" /></td>
+    <td><img src="media/A.jpeg" /></td>
   </tr>
 </table>
  

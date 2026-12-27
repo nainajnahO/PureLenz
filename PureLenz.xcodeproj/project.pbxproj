@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		3C484C1E2F04863C0040EB3F /* TestPlan.xctestplan in Resources */ = {isa = PBXBuildFile; fileRef = 3C484C1D2F04863C0040EB3F /* TestPlan.xctestplan */; };
 		3C8AE9C32FE0A39500B1BD46 /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 3C8AE9C22FE0A39400B1BD46 /* Settings.bundle */; };
 		3CC927372FD6B39F00FC0AE2 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3CC927362FD6B39F00FC0AE2 /* WidgetKit.framework */; };
 		3CC927392FD6B39F00FC0AE2 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3CC927382FD6B39F00FC0AE2 /* SwiftUI.framework */; };
@@ -341,7 +340,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				3C8AE9C32FE0A39500B1BD46 /* Settings.bundle in Resources */,
-				3C484C1E2F04863C0040EB3F /* TestPlan.xctestplan in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
