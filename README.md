@@ -11,6 +11,10 @@
 
 ## Preview
 
+<p align="center">
+  <img src="media/demo.png" width="320" alt="PureLenz on an iPhone Air: a waterfall in the viewfinder, with the glass capture button and its ISO and shutter speed dials" />
+</p>
+
 <table>
   <tr>
     <td><img src="media/B.jpeg" /></td>
