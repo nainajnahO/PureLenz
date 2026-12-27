@@ -63,8 +63,13 @@ class ModelTrainer {
             bgTask = .invalid
         }
 
+        // One snapshot, so the samples trained on and the id reported back are
+        // guaranteed to describe the same dataset even if it grows mid-run.
+        // Taken here because captures append to the dataset on main.
+        let samples = dataManager.dataset.samples
+
         DispatchQueue.global(qos: .utility).async { [self] in
-            let result = Result { try performTraining() }
+            let result = Result { try performTraining(samples: samples) }
 
             DispatchQueue.main.async {
                 Self.isTraining = false
@@ -91,12 +96,8 @@ class ModelTrainer {
     ///
     /// - Returns: The newest sample the resulting models were trained on, for
     ///   the caller to record once they are installed.
-    private func performTraining() throws -> UUID? {
+    private func performTraining(samples: [TrainingSample]) throws -> UUID? {
         let start = ContinuousClock.now
-
-        // One snapshot, so the samples trained on and the id reported back are
-        // guaranteed to describe the same dataset even if it grows mid-run.
-        let samples = dataManager.dataset.samples
         Logger.ml.info("Training on \(samples.count) samples")
 
         // SEQUENTIAL PREDICTION, stage 1: ISO model (scene features → log2 ISO).
