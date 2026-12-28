@@ -104,7 +104,6 @@ final class HapticManager {
 
         do {
             engine = try CHHapticEngine()
-            try engine?.start()
 
             // Handle engine stopped
             engine?.stoppedHandler = { [weak self] reason in
@@ -130,6 +129,10 @@ final class HapticManager {
 
             makeDetentClickPlayer()
             makeShutterRumblePlayer()
+
+            // Last on purpose: making a player while the engine is starting
+            // waits for the start to finish, which blocks launch all the same.
+            startEngine()
         } catch {
             Logger.haptics.error("Failed to create haptic engine: \(error.localizedDescription)")
         }
@@ -328,15 +331,23 @@ final class HapticManager {
 
     /// Restart engine when app becomes active
     func start() {
-        guard let engine = engine else {
+        guard engine != nil else {
             prepareHaptics()
             return
         }
 
-        do {
-            try engine.start()
-        } catch {
-            Logger.haptics.error("Failed to start haptic engine: \(error.localizedDescription)")
+        startEngine()
+    }
+
+    /// Start the engine without waiting for it. The throwing `start()` blocks
+    /// its caller until the engine runs, which held up the first frame and
+    /// every return to the app by over 100 ms (#57). Haptics asked for before
+    /// the engine is up may not be felt.
+    private func startEngine() {
+        engine?.start { @Sendable error in
+            if let error {
+                Logger.haptics.error("Failed to start haptic engine: \(error.localizedDescription)")
+            }
         }
     }
 }
