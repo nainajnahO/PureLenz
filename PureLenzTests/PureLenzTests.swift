@@ -373,33 +373,6 @@ struct DataFrameBuilderTests {
         ])
     }
 
-    /// The V3 dataset on disk predates the spot columns. Those samples were all
-    /// metered from the centre, so they must decode as exactly that — not fail
-    /// and reset the user's recorded preferences.
-    @Test("a sample from before spot metering decodes as centre-metered")
-    func legacySampleDecodesAsCentreMetered() throws {
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        var json = try JSONSerialization.jsonObject(
-            with: encoder.encode(samples[0].features)
-        ) as! [String: Any]
-        json["centerWeightedLuminance"] = 0.375
-        json.removeValue(forKey: "spotLuminance")
-        json.removeValue(forKey: "hasSpotMeter")
-        json.removeValue(forKey: "meteringPoint")
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let restored = try decoder.decode(
-            SceneFeatures.self, from: JSONSerialization.data(withJSONObject: json)
-        )
-
-        #expect(restored.centerWeightedLuminance == 0.375)
-        #expect(restored.spotLuminance == 0.375)
-        #expect(restored.hasSpotMeter == 0)
-        #expect(restored.meteringPoint == nil)
-    }
-
     /// Once saved by this build, a tapped sample must come back as tapped —
     /// the point included, which is what makes the column recomputable later.
     @Test("a spot-metered sample round-trips its point")

@@ -64,14 +64,6 @@ class AutoExposureManager {
         self.trainer = ModelTrainer(dataManager: dataManager)
         loadModel()
 
-        // Reclaim space from earlier schema versions. Housekeeping only — the
-        // versioned filenames are what make stale artifacts safe — so it runs
-        // off-main and never blocks startup. It only ever deletes names that
-        // are not the current ones, so it cannot race the load above.
-        DispatchQueue.global(qos: .utility).async {
-            MLFiles.removeSupersededArtifacts()
-        }
-
         // Reload the model whenever a training run finishes successfully.
         NotificationCenter.default.addObserver(
             forName: .mlModelUpdated,
