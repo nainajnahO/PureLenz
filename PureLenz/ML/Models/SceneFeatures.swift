@@ -158,39 +158,3 @@ struct SceneFeatures: Codable {
         return try MLDictionaryFeatureProvider(dictionary: dict)
     }
 }
-
-// MARK: - Decoding Samples From Before Spot Metering
-
-extension SceneFeatures {
-    /// Samples recorded before spot metering existed have no spot columns, but
-    /// their values are not unknown: every one of them was metered from the
-    /// centre, so the spot reading *is* the centre-weighted one with the flag
-    /// off. Filling them in here is what lets the recorded dataset train the
-    /// spot-aware models instead of being thrown away (#24: "legacy samples
-    /// migrate without a full retrain from scratch").
-    ///
-    /// Encoding stays synthesized, so a dataset saved by this build carries the
-    /// columns explicitly from then on.
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        meanLuminance = try container.decode(Float.self, forKey: .meanLuminance)
-        medianLuminance = try container.decode(Float.self, forKey: .medianLuminance)
-        minLuminance = try container.decode(Float.self, forKey: .minLuminance)
-        maxLuminance = try container.decode(Float.self, forKey: .maxLuminance)
-        stdDevLuminance = try container.decode(Float.self, forKey: .stdDevLuminance)
-        shadowsPercent = try container.decode(Float.self, forKey: .shadowsPercent)
-        midtonesPercent = try container.decode(Float.self, forKey: .midtonesPercent)
-        highlightsPercent = try container.decode(Float.self, forKey: .highlightsPercent)
-        clippedHighlightsPercent = try container.decode(Float.self, forKey: .clippedHighlightsPercent)
-        clippedShadowsPercent = try container.decode(Float.self, forKey: .clippedShadowsPercent)
-        colorTemperature = try container.decode(Float.self, forKey: .colorTemperature)
-        saturation = try container.decode(Float.self, forKey: .saturation)
-        centerWeightedLuminance = try container.decode(Float.self, forKey: .centerWeightedLuminance)
-        sceneLightLevel = try container.decode(Float.self, forKey: .sceneLightLevel)
-        spotLuminance = try container.decodeIfPresent(Float.self, forKey: .spotLuminance)
-            ?? centerWeightedLuminance
-        hasSpotMeter = try container.decodeIfPresent(Float.self, forKey: .hasSpotMeter) ?? 0
-        timestamp = try container.decode(Date.self, forKey: .timestamp)
-        meteringPoint = try container.decodeIfPresent(CGPoint.self, forKey: .meteringPoint)
-    }
-}

@@ -15,7 +15,6 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import Foundation
-import OSLog
 
 /// Manual-exposure policy caps. Applied once, in CameraService's session
 /// configuration, on top of the device-reported exposure range — the clamped
@@ -43,17 +42,12 @@ enum CameraConstants {
 ///   to what a feature means, or to the target space makes previously trained
 ///   models incompatible, so bump it: the old files are simply never read
 ///   again, `modelsInstalled` turns false, and the next charge retrains from
-///   the dataset. The rename, not a delete, is what makes the stale files safe.
+///   the dataset. The old files stay in Documents until deleted by hand.
 /// - The **dataset** suffix marks the on-disk sample format. It stays put
 ///   when the schema grows in a way existing samples can express — a column
 ///   that can be filled in from what they already hold, or recomputed from
 ///   their thumbnails (see `thumbnailDirectoryURL`) — and is bumped only for a
 ///   change no migration can express, accepting that the samples are lost.
-///   V3 samples carry no spot columns and decode as centre-metered
-///   (`SceneFeatures.init(from:)`), which is exactly what they were.
-///
-/// `removeSupersededArtifacts()` reclaims the space behind either bump without
-/// needing to know which versions ever existed.
 enum MLFiles {
     /// Compiled ISO regressor installed in the Documents directory.
     static var isoModelURL: URL {
@@ -91,62 +85,17 @@ enum MLFiles {
     /// That backfill is an **in-place migration of the current dataset** —
     /// recompute the new column for the existing samples and save them back
     /// under the same name. It is the alternative to bumping the suffix, not a
-    /// thing that happens across a bump: a bump orphans the labels in the old
-    /// `trainingData*.json`, and `removeSupersededArtifacts` then deletes them,
-    /// so the exposure values a re-extraction needs are gone. Bumping remains
-    /// the right move for a change no migration can express — it just means
-    /// accepting the reset, thumbnails included.
+    /// thing that happens across a bump: a bump leaves the labels behind in the
+    /// old `trainingData*.json`, which nothing reads, so a re-extraction has no
+    /// exposure values to go with the frames. Bumping remains the right move
+    /// for a change no migration can express — it just means accepting the
+    /// reset, thumbnails included.
     ///
     /// Stored beside the dataset rather than inside it because these are cold:
     /// written once, read only during a migration, while `trainingDataURL` is
     /// decoded in full at every launch.
     static var thumbnailDirectoryURL: URL {
         URL.documentsDirectory.appendingPathComponent("SampleThumbnails", isDirectory: true)
-    }
-
-    /// The name stem and extension of each artifact family, used to recognise
-    /// versioned files from *any* schema generation.
-    private static let artifactPatterns: [(stem: String, fileExtension: String)] = [
-        ("ISORegressor", "mlmodelc"),
-        ("ShutterRegressor", "mlmodelc"),
-        ("trainingData", "json")
-    ]
-
-    /// Delete artifacts left behind by earlier schema versions.
-    ///
-    /// Matched by pattern rather than by a list of old filenames, so bumping the
-    /// suffix above needs no corresponding edit here — anything that looks like
-    /// one of our artifacts but isn't a current name is by definition stale.
-    /// These live in Documents, which is iCloud-backed and counts against the
-    /// user's storage, so leaving a set behind per schema bump isn't free.
-    ///
-    /// Purely housekeeping: correctness comes from the versioned names, so a
-    /// failure to delete is logged and ignored.
-    static func removeSupersededArtifacts() {
-        let currentNames = Set(
-            [isoModelURL, shutterModelURL, trainingDataURL].map(\.lastPathComponent)
-        )
-
-        guard let contents = try? FileManager.default.contentsOfDirectory(
-            at: .documentsDirectory, includingPropertiesForKeys: nil
-        ) else { return }
-
-        for url in contents where !currentNames.contains(url.lastPathComponent) {
-            let name = url.deletingPathExtension().lastPathComponent
-            let matchesArtifact = artifactPatterns.contains {
-                name.hasPrefix($0.stem) && url.pathExtension == $0.fileExtension
-            }
-            guard matchesArtifact else { continue }
-
-            do {
-                try FileManager.default.removeItem(at: url)
-                Logger.ml.info("Removed superseded ML artifact \(url.lastPathComponent)")
-            } catch {
-                Logger.ml.error(
-                    "Could not remove superseded artifact \(url.lastPathComponent): \(error.localizedDescription)"
-                )
-            }
-        }
     }
 }
 
