@@ -91,6 +91,18 @@ enum MLFiles {
     /// for a change no migration can express — it just means accepting the
     /// reset, thumbnails included.
     ///
+    /// To recompute a column, decode the JPEG with `CIImage(data:)` and pass it to
+    /// `SceneFeatureExtractor.extract` with the sample's own `userChosenISO`,
+    /// `userChosenShutterSeconds` and `meteringPoint` — what the extractor was
+    /// originally given. Two rules:
+    ///
+    /// - **Splice in the new column; do not overwrite the stored ones.** `extract`
+    ///   returns a whole `SceneFeatures`, and the stored values were measured from
+    ///   the original full-resolution frame, not from a JPEG.
+    /// - Recompute it for *every* sample, not only those predating it. A column
+    ///   that is JPEG-derived for old rows and frame-derived for new ones varies
+    ///   with sample age, which is a correlation the trees can pick up.
+    ///
     /// Stored beside the dataset rather than inside it because these are cold:
     /// written once, read only during a migration, while `trainingDataURL` is
     /// decoded in full at every launch.
