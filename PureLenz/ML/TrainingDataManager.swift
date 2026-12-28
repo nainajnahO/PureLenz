@@ -114,28 +114,6 @@ class TrainingDataManager {
         Logger.ml.info("Installed models failed to load — freshness marker cleared, will rebuild")
     }
 
-    /// The stored frame for a sample, if one was captured with it.
-    ///
-    /// Decode with `CIImage(data:)` and pass to `SceneFeatureExtractor.extract`,
-    /// using the sample's own `userChosenISO` / `userChosenShutterSeconds` as the
-    /// frame exposure — they are the values the extractor was originally given.
-    ///
-    /// **Splice the new column; do not overwrite the stored ones.** `extract`
-    /// returns a whole `SceneFeatures`, so assigning its result wholesale would
-    /// replace all fourteen model input columns with JPEG-derived values on
-    /// every migrated row. Take only the genuinely-new feature from the
-    /// recomputed struct and leave the rest at the fidelity they were measured
-    /// from the original full-resolution frame.
-    ///
-    /// Prefer recomputing the new column for *every* sample rather than only
-    /// those predating it: a column that is JPEG-derived for old rows and
-    /// frame-derived for new ones varies systematically with sample age, which
-    /// is a correlation the trees can pick up. The difference is tiny, but
-    /// uniformity is free.
-    func thumbnail(for sampleID: UUID) -> Data? {
-        try? Data(contentsOf: thumbnailURL(for: sampleID))
-    }
-
     // MARK: - Private Methods
 
     private func thumbnailURL(for sampleID: UUID) -> URL {
